@@ -1,12 +1,58 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PageFrame } from '../components/layout/PageFrame'
 import { PageHero } from '../components/layout/PageHero'
 import { useDevMode } from '../features/dev-mode/useDevMode'
-import { createParseResult, getParseResults, saveParseResult } from '../features/parse/store'
+import { getReadableVideoTitle } from '../features/parse/presentation'
+import { createParseTask, getParseResults, getParseTasks } from '../features/parse/store'
 import { practiceHighlights, seededTasks, valueHighlights } from '../features/home/content'
+import type { ParseTask } from '../features/parse/types'
 import styles from './HomePage.module.css'
+
+function taskSnapshot(task: ParseTask, isDevMode: boolean) {
+  const activeStage = task.pipeline.find((stage) => stage.status === 'in_progress')
+
+  if (task.status === 'completed') {
+    return {
+      id: task.taskId,
+      label: '已生成结果',
+      status: 'completed' as const,
+      title: getReadableVideoTitle(task.source.title, task.preview.style, 'result'),
+      detail: `${task.preview.segmentCount} 段学习片段 · ${task.preview.bpm} BPM · 可直接进入结果页查看。`,
+    }
+  }
+
+  if (task.status === 'failed') {
+    return {
+      id: task.taskId,
+      label: '解析失败',
+      status: 'queued' as const,
+      title: getReadableVideoTitle(task.source.title, task.preview.style, 'task'),
+      detail:
+        task.errorMessage ??
+        (isDevMode ? '视角补全阶段失败，需要人工重试任务。' : '这次解析没有成功，可以进入任务页重试。'),
+    }
+  }
+
+  if (task.status === 'in_progress') {
+    return {
+      id: task.taskId,
+      label: '解析中',
+      status: 'running' as const,
+      title: getReadableVideoTitle(task.source.title, task.preview.style, 'task'),
+      detail: activeStage?.detail ?? (isDevMode ? '后台正在推进异步解析链路。' : '系统正在后台分析视频，请稍等。'),
+    }
+  }
+
+  return {
+    id: task.taskId,
+    label: '待解析',
+    status: 'queued' as const,
+    title: getReadableVideoTitle(task.source.title, task.preview.style, 'task'),
+    detail: isDevMode ? '任务已创建，等待解析链路真正开始执行。' : '视频已经入队，系统马上会开始解析。',
+  }
+}
 
 export function HomePage() {
   const { isDevMode } = useDevMode()
@@ -14,25 +60,24 @@ export function HomePage() {
   const [inputUrl, setInputUrl] = useState('')
   const [title, setTitle] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const recentResults = useMemo(() => getParseResults(), [])
+  const [recentResults, setRecentResults] = useState(() => getParseResults())
+  const [parseTasks, setParseTasks] = useState(() => getParseTasks())
   const latestResult = recentResults[0]
 
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setRecentResults(getParseResults())
+      setParseTasks(getParseTasks())
+    }, 900)
+
+    return () => window.clearInterval(timer)
+  }, [])
+
   const taskSnapshots = useMemo(() => {
-    const completed = recentResults.slice(0, 2).map((result) => ({
-      id: result.taskId,
-      label: '已生成结果',
-      status: 'completed' as const,
-      title: result.source.title,
-      detail: `${result.summary.segmentCount} 段学习片段 · ${result.summary.bpm} BPM · 可直接进入结果页查看。`,
-    }))
-
-    const seeded = seededTasks.map((task) => ({
-      ...task,
-      detail: isDevMode ? task.devDetail : task.userDetail,
-    }))
-
-    return [...completed, ...seeded].slice(0, 4)
-  }, [isDevMode, recentResults])
+    const liveTasks = parseTasks.map((task) => taskSnapshot(task, isDevMode))
+    const seeded = seededTasks.map((task) => ({ ...task, detail: isDevMode ? task.devDetail : task.userDetail }))
+    return [...liveTasks, ...seeded].slice(0, 4)
+  }, [isDevMode, parseTasks])
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -43,13 +88,14 @@ export function HomePage() {
 
     setIsSubmitting(true)
 
-    const result = createParseResult({
+    const task = createParseTask({
       inputUrl: inputUrl.trim(),
       title: title.trim(),
     })
 
-    saveParseResult(result)
-    navigate(`/results?task=${result.taskId}`)
+    setParseTasks(getParseTasks())
+    setRecentResults(getParseResults())
+    navigate(`/tasks?task=${task.taskId}`)
   }
 
   return (
@@ -163,7 +209,9 @@ export function HomePage() {
                   key={task.id}
                   className={styles.recentItem}
                   type="button"
-                  onClick={() => task.status === 'completed' && navigate(`/results?task=${task.id}`)}
+                  onClick={() =>
+                    task.status === 'completed' ? navigate(`/results?task=${task.id}`) : navigate(`/tasks?task=${task.id}`)
+                  }
                 >
                   <div className={styles.recentCopy}>
                     <span className={`${styles.statusPill} ${styles[`status${task.status}`]}`}>{task.label}</span>

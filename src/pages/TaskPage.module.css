@@ -1,0 +1,234 @@
+.layout {
+  display: grid;
+  gap: 18px;
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.summaryCard,
+.listCard,
+.detailCard,
+.emptyCard {
+  display: grid;
+  gap: 16px;
+  padding: 22px;
+  border: 1px solid var(--line-soft);
+  border-radius: 24px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.03)),
+    rgba(13, 11, 30, 0.55);
+}
+
+.summaryLabel,
+.panelKicker {
+  color: var(--accent-blue);
+  font-size: 0.76rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.summaryCard strong,
+.sectionTitle {
+  margin: 0;
+  font-size: 1.22rem;
+}
+
+.summaryCard strong {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+}
+
+.summaryCard p,
+.taskItem p,
+.pipelineItem p,
+.noteCard p,
+.emptyCard p,
+.detailMeta span {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.taskGrid {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.9fr) minmax(0, 1.4fr);
+  gap: 18px;
+}
+
+.sectionHead {
+  display: grid;
+  gap: 8px;
+}
+
+.taskList,
+.pipelineList {
+  display: grid;
+  gap: 12px;
+}
+
+.taskItem {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.taskItemActive {
+  border-color: rgba(104, 184, 255, 0.32);
+  background: rgba(104, 184, 255, 0.08);
+}
+
+.taskMain {
+  display: grid;
+  gap: 6px;
+}
+
+.taskMeta {
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+  font-size: 0.82rem;
+  color: var(--accent-blue);
+}
+
+.statusPill {
+  width: fit-content;
+  padding: 0.35rem 0.58rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+}
+
+.statuspending {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+}
+
+.statusin_progress {
+  background: rgba(104, 184, 255, 0.14);
+  color: #afd8ff;
+}
+
+.statuscompleted {
+  background: rgba(168, 85, 247, 0.16);
+  color: #efcbff;
+}
+
+.statusfailed {
+  background: rgba(255, 115, 198, 0.14);
+  color: #ffc1e3;
+}
+
+.detailMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.detailMeta span {
+  padding: 0.42rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.pipelineItem {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.pipelineDot {
+  width: 12px;
+  height: 12px;
+  margin-top: 6px;
+  border-radius: 999px;
+}
+
+.dotcompleted {
+  background: rgba(123, 255, 202, 0.92);
+  box-shadow: 0 0 16px rgba(123, 255, 202, 0.36);
+}
+
+.dotin_progress {
+  background: var(--accent-blue);
+  box-shadow: 0 0 18px rgba(104, 184, 255, 0.42);
+}
+
+.dotpending {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.dotfailed {
+  background: var(--accent-pink);
+  box-shadow: 0 0 18px rgba(255, 115, 198, 0.42);
+}
+
+.noteCard {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.noteCard strong {
+  font-size: 0.98rem;
+}
+
+.noteList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--text-secondary);
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.primaryButton,
+.ghostButton {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 50px;
+  padding: 0.9rem 1.1rem;
+  border-radius: 16px;
+  font-weight: 700;
+}
+
+.primaryButton {
+  border: 0;
+  background: linear-gradient(135deg, var(--accent-purple), #6eb4ff);
+  color: white;
+}
+
+.ghostButton {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+}
+
+@media (max-width: 1080px) {
+  .summaryGrid,
+  .taskGrid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,4 +1,6 @@
-export type PipelineStageStatus = 'completed' | 'in_progress' | 'pending'
+export type PipelineStageStatus = 'completed' | 'in_progress' | 'pending' | 'failed'
+
+export type ParseTaskStatus = 'pending' | 'in_progress' | 'completed' | 'failed'
 
 export type BeatMarker = {
   id: string
@@ -75,3 +77,22 @@ export type ParseResult = {
   generatedAt: string
 }
 
+export type ParseTaskPreview = Pick<
+  ParseSummary,
+  'durationSec' | 'bpm' | 'style' | 'focusAreas' | 'segmentCount'
+>
+
+export type ParseTask = {
+  taskId: string
+  status: ParseTaskStatus
+  source: ParseSource
+  preview: ParseTaskPreview
+  pipeline: ParsePipelineStage[]
+  lowConfidenceNotes: string[]
+  createdAt: string
+  updatedAt: string
+  completedAt?: string
+  errorMessage?: string
+  result?: ParseResult
+  shouldFail?: boolean
+}

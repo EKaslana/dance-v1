@@ -96,9 +96,80 @@
   color: var(--text-secondary);
 }
 
+.beatLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0.42rem 0.72rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.legendSwatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+}
+
+.legendRegular {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.legendDownbeat {
+  background: var(--accent-blue);
+}
+
+.legendPhrase {
+  background: linear-gradient(135deg, #ff73c6, #68b8ff);
+}
+
+.legendPlayhead {
+  background: #7bffca;
+  box-shadow: 0 0 14px rgba(123, 255, 202, 0.5);
+}
+
+.beatInsightRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.beatInsightCard {
+  display: grid;
+  gap: 6px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.beatInsightCard span,
+.beatInsightCard p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.beatInsightCard strong {
+  font-size: 1.1rem;
+}
+
+.beatTrackShell {
+  display: grid;
+  gap: 10px;
+}
+
 .beatTrack {
   position: relative;
-  min-height: 72px;
+  min-height: 112px;
   border-radius: 18px;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.02)),
@@ -114,11 +185,63 @@
   background: linear-gradient(90deg, rgba(104, 184, 255, 0.16), rgba(168, 85, 247, 0.32));
 }
 
+.segmentWindow {
+  position: absolute;
+  top: 18px;
+  bottom: 18px;
+  min-width: 32px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(104, 184, 255, 0.14), rgba(168, 85, 247, 0.12));
+  border: 1px solid rgba(104, 184, 255, 0.18);
+}
+
+.segmentWindowLabel {
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+}
+
+.playhead {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  margin-left: -1px;
+  background: linear-gradient(180deg, rgba(123, 255, 202, 0.2), rgba(123, 255, 202, 0.95));
+  box-shadow: 0 0 24px rgba(123, 255, 202, 0.32);
+  z-index: 3;
+}
+
+.playheadDot {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 999px;
+  background: #7bffca;
+  box-shadow: 0 0 18px rgba(123, 255, 202, 0.7);
+}
+
 .beatMark {
   position: absolute;
-  top: 16px;
+  top: 24px;
   width: 2px;
+  margin-left: -1px;
+  padding: 0;
+  border: 0;
   border-radius: 999px;
+  appearance: none;
+  cursor: pointer;
+  transition:
+    transform 160ms ease,
+    opacity 160ms ease,
+    box-shadow 160ms ease;
+  z-index: 4;
 }
 
 .beatRegular {
@@ -134,6 +257,60 @@
 .beatPhrase {
   height: 46px;
   background: linear-gradient(180deg, #ff73c6, #68b8ff);
+}
+
+.beatRelated {
+  opacity: 1;
+}
+
+.beatDimmed {
+  opacity: 0.28;
+}
+
+.beatActive {
+  transform: scaleY(1.08);
+  box-shadow: 0 0 16px rgba(104, 184, 255, 0.45);
+}
+
+.beatTooltip {
+  position: absolute;
+  bottom: 14px;
+  display: grid;
+  gap: 2px;
+  min-width: 112px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 10, 24, 0.9);
+  transform: translateX(-50%);
+  z-index: 5;
+  pointer-events: none;
+}
+
+.beatTooltip strong,
+.beatTooltip span,
+.beatTooltip small {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.beatTooltip span,
+.beatTooltip small {
+  color: var(--text-secondary);
+}
+
+.trackFooter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.trackFooter span {
+  padding: 0.45rem 0.72rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
 }
 
 .splitRow {
@@ -155,6 +332,10 @@
   padding: 14px 12px;
   border-radius: 18px;
   border: 1px solid rgba(255, 255, 255, 0.08);
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
 }
 
 .segmentBlock strong,
@@ -183,6 +364,12 @@
 
 .segmentfinish {
   background: rgba(115, 255, 196, 0.12);
+}
+
+.segmentBlockActive {
+  transform: translateY(-4px);
+  border-color: rgba(104, 184, 255, 0.34);
+  box-shadow: 0 14px 32px rgba(104, 184, 255, 0.12);
 }
 
 .noteList {
@@ -216,6 +403,16 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.03);
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.segmentCardActive {
+  transform: translateY(-4px);
+  border-color: rgba(104, 184, 255, 0.32);
+  box-shadow: 0 18px 34px rgba(104, 184, 255, 0.1);
 }
 
 .segmentHeader {
@@ -312,6 +509,10 @@
     grid-template-columns: 1fr;
   }
 
+  .beatInsightRow {
+    grid-template-columns: 1fr;
+  }
+
   .segmentHeader {
     display: grid;
   }
@@ -324,6 +525,10 @@
 @media (max-width: 720px) {
   .summaryGrid {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .beatTrack {
+    min-height: 132px;
   }
 
   .segmentRail {

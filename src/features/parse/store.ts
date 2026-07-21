@@ -2,12 +2,28 @@ import type {
   BeatMarker,
   MotionBreakdown,
   ParsePipelineStage,
+  ParseTask,
+  ParseTaskPreview,
+  ParseTaskStatus,
   ParseResult,
   Segment,
   ViewAsset,
 } from './types'
 
-const STORAGE_KEY = 'dance-parse-results-v1'
+const RESULT_STORAGE_KEY = 'dance-parse-results-v1'
+const TASK_STORAGE_KEY = 'dance-parse-tasks-v1'
+
+const TASK_STAGE_BLUEPRINT = [
+  { id: 'content-intake', label: 'Content Intake Agent' },
+  { id: 'rhythm', label: 'Rhythm Agent' },
+  { id: 'pose', label: 'Pose Agent' },
+  { id: 'segmentation', label: 'Segmentation Agent' },
+  { id: 'view', label: 'View Reconstruction Agent' },
+  { id: 'breakdown', label: 'Breakdown Agent' },
+] as const
+
+const STAGE_WINDOW_SEC = 1.25
+const FAILURE_STAGE_INDEX = 4
 
 type CreateParseInput = {
   inputUrl: string
@@ -24,7 +40,7 @@ function getStorage() {
 
 function readAll(): ParseResult[] {
   const storage = getStorage()
-  const raw = storage?.getItem(STORAGE_KEY)
+  const raw = storage?.getItem(RESULT_STORAGE_KEY)
 
   if (!raw) {
     return []
@@ -39,7 +55,27 @@ function readAll(): ParseResult[] {
 
 function writeAll(results: ParseResult[]) {
   const storage = getStorage()
-  storage?.setItem(STORAGE_KEY, JSON.stringify(results))
+  storage?.setItem(RESULT_STORAGE_KEY, JSON.stringify(results))
+}
+
+function readTasks(): ParseTask[] {
+  const storage = getStorage()
+  const raw = storage?.getItem(TASK_STORAGE_KEY)
+
+  if (!raw) {
+    return []
+  }
+
+  try {
+    return JSON.parse(raw) as ParseTask[]
+  } catch {
+    return []
+  }
+}
+
+function writeTasks(tasks: ParseTask[]) {
+  const storage = getStorage()
+  storage?.setItem(TASK_STORAGE_KEY, JSON.stringify(tasks))
 }
 
 function createSeed(input: string) {
@@ -182,7 +218,7 @@ function buildBreakdowns(segments: Segment[]): MotionBreakdown[] {
   }))
 }
 
-function buildPipeline(seed: number, segmentCount: number): ParsePipelineStage[] {
+function buildResultPipeline(seed: number, segmentCount: number): ParsePipelineStage[] {
   const confidenceTag = seed % 2 === 0 ? '稳定' : '可用'
 
   return [
@@ -225,7 +261,160 @@ function buildPipeline(seed: number, segmentCount: number): ParsePipelineStage[]
   ]
 }
 
-export function createParseResult({ inputUrl, title }: CreateParseInput): ParseResult {
+function createTaskPreview(result: ParseResult): ParseTaskPreview {
+  return {
+    durationSec: result.summary.durationSec,
+    bpm: result.summary.bpm,
+    style: result.summary.style,
+    focusAreas: result.summary.focusAreas,
+    segmentCount: result.summary.segmentCount,
+  }
+}
+
+function buildTaskPipeline(task: ParseTask, elapsedSec: number): ParsePipelineStage[] {
+  return TASK_STAGE_BLUEPRINT.map((stage, index) => {
+    const startSec = index * STAGE_WINDOW_SEC
+    const endSec = startSec + STAGE_WINDOW_SEC
+
+    if (task.shouldFail && index === FAILURE_STAGE_INDEX && elapsedSec >= startSec + STAGE_WINDOW_SEC * 0.72) {
+      return {
+        id: stage.id,
+        label: stage.label,
+        status: 'failed',
+        detail: '当前阶段在补全视角资源时失败，需要重新发起解析或重试。',
+      }
+    }
+
+    if (elapsedSec >= endSec) {
+      return {
+        id: stage.id,
+        label: stage.label,
+        status: 'completed',
+        detail:
+          index === 0
+            ? '视频输入、时长与基础元数据已完成校验。'
+            : index === 1
+              ? '节拍、强拍与乐句候选已完成抽取。'
+              : index === 2
+                ? '姿态变化与动作关键点已完成提取。'
+                : index === 3
+                  ? `已切出 ${task.preview.segmentCount} 个学习片段。`
+                  : index === 4
+                    ? '正面参考与背面跟练资源位已准备完成。'
+                    : '动作提示、风险提醒与练习 cue 已整理完成。',
+      }
+    }
+
+    if (elapsedSec >= startSec) {
+      return {
+        id: stage.id,
+        label: stage.label,
+        status: 'in_progress',
+        detail:
+          index === 0
+            ? '正在读取视频基础信息并建立解析任务。'
+            : index === 1
+              ? '正在识别强拍位置与乐句边界。'
+              : index === 2
+                ? '正在识别姿态变化、方向切换和高能动作。'
+                : index === 3
+                  ? '正在生成学习片段边界与时间轴。'
+                  : index === 4
+                    ? '正在补全正面/背面参考资源位。'
+                    : '正在生成动作提示与低置信度提醒。',
+      }
+    }
+
+    return {
+      id: stage.id,
+      label: stage.label,
+      status: 'pending',
+      detail: '等待前置阶段完成后开始处理。',
+    }
+  })
+}
+
+function deriveTaskStatus(task: ParseTask, elapsedSec: number): ParseTaskStatus {
+  if (task.shouldFail && elapsedSec >= FAILURE_STAGE_INDEX * STAGE_WINDOW_SEC + STAGE_WINDOW_SEC * 0.72) {
+    return 'failed'
+  }
+
+  if (elapsedSec >= TASK_STAGE_BLUEPRINT.length * STAGE_WINDOW_SEC) {
+    return 'completed'
+  }
+
+  if (elapsedSec >= 0.55) {
+    return 'in_progress'
+  }
+
+  return 'pending'
+}
+
+function syncTasks() {
+  const existingTasks = readTasks()
+  if (existingTasks.length === 0) {
+    return []
+  }
+
+  const now = Date.now()
+  const results = readAll()
+  let taskChanged = false
+  let resultChanged = false
+
+  const nextTasks = existingTasks
+    .map((task) => {
+      const elapsedSec = Math.max((now - Date.parse(task.createdAt)) / 1000, 0)
+      const nextStatus = deriveTaskStatus(task, elapsedSec)
+      const nextPipeline = buildTaskPipeline(task, elapsedSec)
+      const statusChanged = task.status !== nextStatus
+      const pipelineChanged = JSON.stringify(task.pipeline) !== JSON.stringify(nextPipeline)
+      const nextTask: ParseTask = {
+        ...task,
+        status: nextStatus,
+        pipeline: nextPipeline,
+        updatedAt: statusChanged || pipelineChanged ? new Date(now).toISOString() : task.updatedAt,
+        completedAt:
+          nextStatus === 'completed' ? task.completedAt ?? new Date(now).toISOString() : undefined,
+        errorMessage:
+          nextStatus === 'failed'
+            ? task.errorMessage ?? '补视角阶段失败，建议重试任务或更换一条输入视频。'
+            : undefined,
+      }
+
+      if (JSON.stringify(nextTask) !== JSON.stringify(task)) {
+        taskChanged = true
+      }
+
+      if (
+        nextTask.status === 'completed' &&
+        nextTask.result &&
+        !results.some((result) => result.taskId === nextTask.taskId)
+      ) {
+        results.unshift(nextTask.result)
+        resultChanged = true
+      }
+
+      return nextTask
+    })
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+
+  if (taskChanged) {
+    writeTasks(nextTasks)
+  }
+
+  if (resultChanged) {
+    writeAll(results.slice(0, 12))
+  }
+
+  return nextTasks
+}
+
+function buildParseResult({
+  inputUrl,
+  title,
+  taskId,
+  timestamp,
+}: CreateParseInput & { taskId: string; timestamp: string }): ParseResult {
   const normalizedTitle = title?.trim() || deriveTitle(inputUrl)
   const seed = createSeed(`${inputUrl}:${normalizedTitle}`)
   const durationSec = 24 + Math.floor(randomFromSeed(seed, 4) * 24)
@@ -236,11 +425,9 @@ export function createParseResult({ inputUrl, title }: CreateParseInput): ParseR
   const beats = buildBeats(seed, durationSec, bpm)
   const breakdowns = buildBreakdowns(segments)
   const viewAssets = buildViewAssets(normalizedTitle)
-  const taskId = `task-${Date.now().toString(36)}-${seed.toString(36).slice(0, 4)}`
   const confidenceAverage =
     segments.reduce((sum, segment) => sum + segment.confidence, 0) / segments.length
   const focusAreas = Array.from(new Set(segments.flatMap((segment) => segment.focus))).slice(0, 4)
-  const generatedAt = new Date().toISOString()
 
   return {
     taskId,
@@ -248,7 +435,7 @@ export function createParseResult({ inputUrl, title }: CreateParseInput): ParseR
     source: {
       inputUrl,
       title: normalizedTitle,
-      submittedAt: generatedAt,
+      submittedAt: timestamp,
     },
     summary: {
       durationSec,
@@ -263,7 +450,7 @@ export function createParseResult({ inputUrl, title }: CreateParseInput): ParseR
     segments,
     viewAssets,
     breakdowns,
-    pipeline: buildPipeline(seed, segments.length),
+    pipeline: buildResultPipeline(seed, segments.length),
     lowConfidenceNotes: segments
       .filter((segment) => segment.confidence < 0.84)
       .slice(0, 2)
@@ -271,8 +458,63 @@ export function createParseResult({ inputUrl, title }: CreateParseInput): ParseR
         (segment) =>
           `${segment.title} 置信度较低，建议在结果页提供人工修正入口并优先复核 ${segment.focus[0]}。`,
       ),
-    generatedAt,
+    generatedAt: timestamp,
   }
+}
+
+export function createParseResult({ inputUrl, title }: CreateParseInput): ParseResult {
+  const timestamp = new Date().toISOString()
+  const seed = createSeed(`${inputUrl}:${title?.trim() || deriveTitle(inputUrl)}`)
+  const taskId = `task-${Date.now().toString(36)}-${seed.toString(36).slice(0, 4)}`
+
+  return buildParseResult({
+    inputUrl,
+    title,
+    taskId,
+    timestamp,
+  })
+}
+
+export function createParseTask({ inputUrl, title }: CreateParseInput): ParseTask {
+  const timestamp = new Date().toISOString()
+  const normalizedTitle = title?.trim() || deriveTitle(inputUrl)
+  const seed = createSeed(`${inputUrl}:${normalizedTitle}`)
+  const taskId = `task-${Date.now().toString(36)}-${seed.toString(36).slice(0, 4)}`
+  const result = buildParseResult({
+    inputUrl,
+    title: normalizedTitle,
+    taskId,
+    timestamp,
+  })
+  const task: ParseTask = {
+    taskId,
+    status: 'pending',
+    source: result.source,
+    preview: createTaskPreview(result),
+    pipeline: buildTaskPipeline(
+      {
+        taskId,
+        status: 'pending',
+        source: result.source,
+        preview: createTaskPreview(result),
+        pipeline: [],
+        lowConfidenceNotes: result.lowConfidenceNotes,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        result,
+      },
+      0,
+    ),
+    lowConfidenceNotes: result.lowConfidenceNotes,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    result,
+    shouldFail: /fail|失败/i.test(`${inputUrl} ${normalizedTitle}`),
+  }
+
+  const existing = readTasks().filter((item) => item.taskId !== task.taskId)
+  writeTasks([task, ...existing].slice(0, 12))
+  return task
 }
 
 export function saveParseResult(result: ParseResult) {
@@ -281,10 +523,12 @@ export function saveParseResult(result: ParseResult) {
 }
 
 export function getParseResults() {
+  syncTasks()
   return readAll()
 }
 
 export function getParseResult(taskId: string | null) {
+  syncTasks()
   const results = readAll()
 
   if (!taskId) {
@@ -294,3 +538,52 @@ export function getParseResult(taskId: string | null) {
   return results.find((result) => result.taskId === taskId) ?? null
 }
 
+export function getParseTasks() {
+  return syncTasks()
+}
+
+export function getParseTask(taskId: string | null) {
+  const tasks = syncTasks()
+
+  if (!taskId) {
+    return tasks[0] ?? null
+  }
+
+  return tasks.find((task) => task.taskId === taskId) ?? null
+}
+
+export function retryParseTask(taskId: string) {
+  const tasks = readTasks()
+  const index = tasks.findIndex((task) => task.taskId === taskId)
+
+  if (index === -1) {
+    return null
+  }
+
+  const now = new Date().toISOString()
+  const current = tasks[index]
+  const nextResult = buildParseResult({
+    inputUrl: current.source.inputUrl,
+    title: current.source.title,
+    taskId: current.taskId,
+    timestamp: now,
+  })
+  const retried: ParseTask = {
+    ...current,
+    status: 'pending',
+    preview: createTaskPreview(nextResult),
+    pipeline: buildTaskPipeline(current, 0),
+    lowConfidenceNotes: nextResult.lowConfidenceNotes,
+    createdAt: now,
+    updatedAt: now,
+    completedAt: undefined,
+    errorMessage: undefined,
+    result: nextResult,
+    shouldFail: false,
+  }
+
+  const nextTasks = tasks.map((task) => (task.taskId === taskId ? retried : task))
+  writeTasks(nextTasks)
+  writeAll(readAll().filter((result) => result.taskId !== taskId))
+  return retried
+}

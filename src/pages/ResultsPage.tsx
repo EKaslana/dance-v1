@@ -1,10 +1,11 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageFrame } from '../components/layout/PageFrame'
 import { PageHero } from '../components/layout/PageHero'
 import { useDevMode } from '../features/dev-mode/useDevMode'
+import { getReadableVideoTitle } from '../features/parse/presentation'
 import { getParseResult } from '../features/parse/store'
-import type { MotionBreakdown, Segment } from '../features/parse/types'
+import type { BeatMarker, MotionBreakdown, Segment } from '../features/parse/types'
 import styles from './ResultsPage.module.css'
 
 function formatSeconds(value: number) {
@@ -25,11 +26,64 @@ function segmentWidth(segment: Segment, durationSec: number) {
   return `${Math.max((segment.endSec - segment.startSec) / durationSec, 0.08) * 100}%`
 }
 
+function segmentRange(segment: Segment, durationSec: number) {
+  const width = Math.max((segment.endSec - segment.startSec) / durationSec, 0.06) * 100
+
+  return {
+    left: `${(segment.startSec / durationSec) * 100}%`,
+    width: `${width}%`,
+  }
+}
+
+function emphasisLabel(emphasis: BeatMarker['emphasis']) {
+  if (emphasis === 'phrase') return '乐句起点'
+  if (emphasis === 'downbeat') return '强拍'
+  return '普通拍'
+}
+
+function findSegmentForTime(segments: Segment[], timeSec: number) {
+  return segments.find((segment) => timeSec >= segment.startSec && timeSec <= segment.endSec) ?? null
+}
+
+function findClosestBeat(beats: BeatMarker[], timeSec: number) {
+  return beats.reduce<BeatMarker | null>((closest, beat) => {
+    if (!closest) {
+      return beat
+    }
+
+    return Math.abs(beat.timeSec - timeSec) < Math.abs(closest.timeSec - timeSec) ? beat : closest
+  }, null)
+}
+
 export function ResultsPage() {
   const { isDevMode } = useDevMode()
   const [searchParams] = useSearchParams()
   const taskId = searchParams.get('task')
   const result = useMemo(() => getParseResult(taskId), [taskId])
+  const [hoveredBeatId, setHoveredBeatId] = useState<string | null>(null)
+  const [highlightedSegmentId, setHighlightedSegmentId] = useState<string | null>(null)
+  const [playheadTime, setPlayheadTime] = useState(0)
+
+  useEffect(() => {
+    setHoveredBeatId(null)
+    setHighlightedSegmentId(null)
+  }, [taskId])
+
+  useEffect(() => {
+    if (!result) {
+      return
+    }
+
+    setPlayheadTime(0)
+    const durationSec = Math.max(result.summary.durationSec, 1)
+    const startedAt = Date.now()
+    const timer = window.setInterval(() => {
+      const elapsedSec = ((Date.now() - startedAt) / 1000) % durationSec
+      setPlayheadTime(elapsedSec)
+    }, 80)
+
+    return () => window.clearInterval(timer)
+  }, [result?.taskId, result?.summary.durationSec])
 
   if (!result) {
     return (
@@ -61,6 +115,19 @@ export function ResultsPage() {
     )
   }
 
+  const displayTitle = isDevMode
+    ? result.source.title
+    : getReadableVideoTitle(result.source.title, result.summary.style, 'result')
+  const hoveredBeat = hoveredBeatId ? result.beats.find((beat) => beat.id === hoveredBeatId) ?? null : null
+  const playheadBeat = findClosestBeat(result.beats, playheadTime)
+  const displayBeat = hoveredBeat ?? playheadBeat
+  const highlightedSegment = highlightedSegmentId
+    ? result.segments.find((segment) => segment.id === highlightedSegmentId) ?? null
+    : null
+  const playheadSegment = findSegmentForTime(result.segments, playheadTime)
+  const displaySegment = highlightedSegment ?? playheadSegment
+  const tooltipSegment = displayBeat ? findSegmentForTime(result.segments, displayBeat.timeSec) : null
+
   return (
     <PageFrame
       hero={
@@ -73,7 +140,7 @@ export function ResultsPage() {
               : '这里会把视频拆成节拍、片段、视角资源和动作提示，帮助你从“看视频”切到“按结构练动作”。'
           }
           tag={isDevMode ? 'Schema Locked' : undefined}
-          asideTitle={result.source.title}
+          asideTitle={displayTitle}
           asideText={`来自 ${result.source.inputUrl}，共生成 ${result.summary.segmentCount} 个学习片段与 ${result.summary.beatCount} 个拍点。`}
         />
       }
@@ -82,7 +149,7 @@ export function ResultsPage() {
         <section className={styles.previewCard}>
           <div className={styles.previewMain}>
             <span className={styles.panelKicker}>Source Video</span>
-            <h3 className={styles.previewTitle}>{result.source.title}</h3>
+            <h3 className={styles.previewTitle}>{displayTitle}</h3>
             <p className={styles.previewText}>
               输入视频已经被重构为可学习对象：节拍、片段边界、视角资源和动作拆解全部从这条输入派生。
             </p>
@@ -126,21 +193,108 @@ export function ResultsPage() {
             </span>
           </div>
 
-          <div className={styles.beatTrack}>
-            {result.beats.map((beat) => (
-              <span
-                key={beat.id}
-                className={`${styles.beatMark} ${
-                  beat.emphasis === 'phrase'
-                    ? styles.beatPhrase
-                    : beat.emphasis === 'downbeat'
-                      ? styles.beatDownbeat
-                      : styles.beatRegular
-                }`}
-                style={{ left: `${(beat.timeSec / result.summary.durationSec) * 100}%` }}
-                title={`${formatSeconds(beat.timeSec)} · ${beat.emphasis}`}
-              />
-            ))}
+          <div className={styles.beatLegend}>
+            <span className={styles.legendItem}>
+              <span className={`${styles.legendSwatch} ${styles.legendRegular}`} aria-hidden="true" />
+              普通拍
+            </span>
+            <span className={styles.legendItem}>
+              <span className={`${styles.legendSwatch} ${styles.legendDownbeat}`} aria-hidden="true" />
+              强拍
+            </span>
+            <span className={styles.legendItem}>
+              <span className={`${styles.legendSwatch} ${styles.legendPhrase}`} aria-hidden="true" />
+              乐句起点
+            </span>
+            <span className={styles.legendItem}>
+              <span className={`${styles.legendSwatch} ${styles.legendPlayhead}`} aria-hidden="true" />
+              当前游标
+            </span>
+          </div>
+
+          <div className={styles.beatInsightRow}>
+            <div className={styles.beatInsightCard}>
+              <span>{hoveredBeat ? '悬停拍点' : '当前游标'}</span>
+              <strong>{displayBeat ? formatSeconds(displayBeat.timeSec) : '00:00'}</strong>
+              <p>{displayBeat ? emphasisLabel(displayBeat.emphasis) : '等待节拍数据'}</p>
+            </div>
+            <div className={styles.beatInsightCard}>
+              <span>{highlightedSegment ? '高亮片段' : '当前片段'}</span>
+              <strong>{displaySegment?.title ?? '片段切换中'}</strong>
+              <p>
+                {displaySegment
+                  ? `${formatSeconds(displaySegment.startSec)} - ${formatSeconds(displaySegment.endSec)}`
+                  : '游标会循环示意当前节奏落在哪个学习片段里。'}
+              </p>
+            </div>
+          </div>
+
+          <div className={styles.beatTrackShell}>
+            <div className={styles.beatTrack}>
+              {displaySegment ? (
+                <div
+                  className={styles.segmentWindow}
+                  style={segmentRange(displaySegment, result.summary.durationSec)}
+                  aria-hidden="true"
+                >
+                  <span className={styles.segmentWindowLabel}>{displaySegment.title}</span>
+                </div>
+              ) : null}
+
+              <div
+                className={styles.playhead}
+                style={{ left: `${(playheadTime / result.summary.durationSec) * 100}%` }}
+                aria-hidden="true"
+              >
+                <span className={styles.playheadDot} />
+              </div>
+
+              {result.beats.map((beat) => {
+                const beatSegment = findSegmentForTime(result.segments, beat.timeSec)
+                const isInDisplaySegment = displaySegment ? beatSegment?.id === displaySegment.id : false
+                const isHovered = hoveredBeatId === beat.id
+
+                return (
+                  <button
+                    key={beat.id}
+                    type="button"
+                    className={`${styles.beatMark} ${
+                      beat.emphasis === 'phrase'
+                        ? styles.beatPhrase
+                        : beat.emphasis === 'downbeat'
+                          ? styles.beatDownbeat
+                          : styles.beatRegular
+                    } ${displaySegment ? (isInDisplaySegment ? styles.beatRelated : styles.beatDimmed) : ''} ${
+                      isHovered ? styles.beatActive : ''
+                    }`}
+                    style={{ left: `${(beat.timeSec / result.summary.durationSec) * 100}%` }}
+                    title={`${formatSeconds(beat.timeSec)} · ${emphasisLabel(beat.emphasis)}`}
+                    aria-label={`${formatSeconds(beat.timeSec)}，${emphasisLabel(beat.emphasis)}`}
+                    onMouseEnter={() => setHoveredBeatId(beat.id)}
+                    onMouseLeave={() => setHoveredBeatId(null)}
+                    onFocus={() => setHoveredBeatId(beat.id)}
+                    onBlur={() => setHoveredBeatId(null)}
+                  />
+                )
+              })}
+
+              {hoveredBeat ? (
+                <div
+                  className={styles.beatTooltip}
+                  style={{ left: `${(hoveredBeat.timeSec / result.summary.durationSec) * 100}%` }}
+                  role="status"
+                >
+                  <strong>{formatSeconds(hoveredBeat.timeSec)}</strong>
+                  <span>{emphasisLabel(hoveredBeat.emphasis)}</span>
+                  <small>{tooltipSegment?.title ?? '当前不在片段范围内'}</small>
+                </div>
+              ) : null}
+            </div>
+
+            <div className={styles.trackFooter}>
+              <span>游标会循环扫过全段，帮助你理解动作该落在什么拍点和哪一段。</span>
+              <span>悬停拍点或悬停下方片段卡片时，轨道会同步高亮对应区间。</span>
+            </div>
           </div>
         </section>
 
@@ -160,8 +314,15 @@ export function ResultsPage() {
               {result.segments.map((segment) => (
                 <article
                   key={segment.id}
-                  className={`${styles.segmentBlock} ${styles[`segment${segment.energy}`]}`}
+                  className={`${styles.segmentBlock} ${styles[`segment${segment.energy}`]} ${
+                    displaySegment?.id === segment.id ? styles.segmentBlockActive : ''
+                  }`}
                   style={{ width: segmentWidth(segment, result.summary.durationSec) }}
+                  tabIndex={0}
+                  onMouseEnter={() => setHighlightedSegmentId(segment.id)}
+                  onMouseLeave={() => setHighlightedSegmentId(null)}
+                  onFocus={() => setHighlightedSegmentId(segment.id)}
+                  onBlur={() => setHighlightedSegmentId(null)}
                 >
                   <strong>{segment.title}</strong>
                   <span>
@@ -232,7 +393,15 @@ export function ResultsPage() {
               const breakdown = breakdownBySegment(result.breakdowns, segment.id)
 
               return (
-                <article key={segment.id} className={styles.segmentCard}>
+                <article
+                  key={segment.id}
+                  className={`${styles.segmentCard} ${displaySegment?.id === segment.id ? styles.segmentCardActive : ''}`}
+                  tabIndex={0}
+                  onMouseEnter={() => setHighlightedSegmentId(segment.id)}
+                  onMouseLeave={() => setHighlightedSegmentId(null)}
+                  onFocus={() => setHighlightedSegmentId(segment.id)}
+                  onBlur={() => setHighlightedSegmentId(null)}
+                >
                   <header className={styles.segmentHeader}>
                     <div>
                       <h4>{segment.title}</h4>

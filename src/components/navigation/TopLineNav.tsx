@@ -21,7 +21,7 @@ type TopLineNavProps = {
 }
 
 function normalizePathname(pathname: string) {
-  if (pathname === '/tasks') return '/'
+  if (pathname === '/tasks' || pathname === '/results') return '/results'
   return pathname
 }
 

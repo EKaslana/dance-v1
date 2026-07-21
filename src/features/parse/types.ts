@@ -1,0 +1,77 @@
+export type PipelineStageStatus = 'completed' | 'in_progress' | 'pending'
+
+export type BeatMarker = {
+  id: string
+  timeSec: number
+  emphasis: 'downbeat' | 'beat' | 'phrase'
+  confidence: number
+}
+
+export type Segment = {
+  id: string
+  title: string
+  startSec: number
+  endSec: number
+  confidence: number
+  energy: 'setup' | 'groove' | 'accent' | 'finish'
+  focus: string[]
+  cue: string
+}
+
+export type ViewAsset = {
+  id: string
+  label: string
+  kind: 'source' | 'front' | 'back'
+  note: string
+}
+
+export type BreakdownStep = {
+  label: string
+  detail: string
+}
+
+export type MotionBreakdown = {
+  segmentId: string
+  summary: string
+  coachCue: string
+  riskNote: string
+  steps: BreakdownStep[]
+}
+
+export type ParsePipelineStage = {
+  id: string
+  label: string
+  status: PipelineStageStatus
+  detail: string
+}
+
+export type ParseSource = {
+  inputUrl: string
+  title: string
+  submittedAt: string
+}
+
+export type ParseSummary = {
+  durationSec: number
+  bpm: number
+  segmentCount: number
+  beatCount: number
+  confidenceAverage: number
+  style: string
+  focusAreas: string[]
+}
+
+export type ParseResult = {
+  taskId: string
+  status: 'completed'
+  source: ParseSource
+  summary: ParseSummary
+  beats: BeatMarker[]
+  segments: Segment[]
+  viewAssets: ViewAsset[]
+  breakdowns: MotionBreakdown[]
+  pipeline: ParsePipelineStage[]
+  lowConfidenceNotes: string[]
+  generatedAt: string
+}
+

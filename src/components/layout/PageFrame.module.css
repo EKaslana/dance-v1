@@ -1,0 +1,36 @@
+.frame {
+  display: grid;
+  gap: 18px;
+}
+
+.hero,
+.content {
+  border: 1px solid var(--line-soft);
+  border-radius: 28px;
+  background: linear-gradient(180deg, rgba(23, 19, 48, 0.9), rgba(14, 12, 32, 0.8));
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: blur(20px);
+}
+
+.hero {
+  padding: 26px 28px;
+}
+
+.content {
+  padding: 24px;
+}
+
+@media (max-width: 720px) {
+  .hero,
+  .content {
+    border-radius: 22px;
+  }
+
+  .hero {
+    padding: 22px 18px;
+  }
+
+  .content {
+    padding: 18px;
+  }
+}

@@ -1,0 +1,336 @@
+.layout {
+  display: grid;
+  gap: 18px;
+}
+
+.panelKicker {
+  color: var(--accent-blue);
+  font-size: 0.76rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.sectionTitle,
+.previewTitle {
+  margin: 0;
+  font-size: 1.24rem;
+}
+
+.previewCard,
+.beatCard,
+.timelineCard,
+.toolsCard,
+.assetsCard,
+.listCard,
+.pipelineCard,
+.emptyCard {
+  display: grid;
+  gap: 18px;
+  padding: 22px;
+  border: 1px solid var(--line-soft);
+  border-radius: 24px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.03)),
+    rgba(13, 11, 30, 0.55);
+}
+
+.previewCard {
+  grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.95fr);
+}
+
+.previewMain,
+.sectionHead {
+  display: grid;
+  gap: 8px;
+}
+
+.previewText,
+.sectionMeta,
+.assetCard p,
+.breakdownBlock p,
+.pipelineItem p,
+.emptyCard p {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.metaRow span,
+.sectionMeta {
+  padding: 0.42rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  width: fit-content;
+  font-size: 0.82rem;
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.metricCard,
+.assetCard {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.metricCard strong {
+  font-family: var(--font-display);
+  font-size: 1.8rem;
+}
+
+.metricCard span,
+.assetCard span {
+  color: var(--text-secondary);
+}
+
+.beatTrack {
+  position: relative;
+  min-height: 72px;
+  border-radius: 18px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.02)),
+    rgba(6, 6, 18, 0.72);
+  overflow: hidden;
+}
+
+.beatTrack::before {
+  content: '';
+  position: absolute;
+  inset: 50% 14px auto;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(104, 184, 255, 0.16), rgba(168, 85, 247, 0.32));
+}
+
+.beatMark {
+  position: absolute;
+  top: 16px;
+  width: 2px;
+  border-radius: 999px;
+}
+
+.beatRegular {
+  height: 20px;
+  background: rgba(255, 255, 255, 0.42);
+}
+
+.beatDownbeat {
+  height: 34px;
+  background: var(--accent-blue);
+}
+
+.beatPhrase {
+  height: 46px;
+  background: linear-gradient(180deg, #ff73c6, #68b8ff);
+}
+
+.splitRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(260px, 0.8fr);
+  gap: 18px;
+}
+
+.segmentRail {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.segmentBlock {
+  display: grid;
+  gap: 6px;
+  min-width: 88px;
+  padding: 14px 12px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.segmentBlock strong,
+.assetCard strong,
+.pipelineItem strong,
+.breakdownBlock strong {
+  font-size: 0.96rem;
+}
+
+.segmentBlock span {
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+}
+
+.segmentsetup {
+  background: rgba(104, 184, 255, 0.12);
+}
+
+.segmentgroove {
+  background: rgba(168, 85, 247, 0.14);
+}
+
+.segmentaccent {
+  background: rgba(255, 115, 198, 0.14);
+}
+
+.segmentfinish {
+  background: rgba(115, 255, 196, 0.12);
+}
+
+.noteList {
+  display: grid;
+  gap: 10px;
+}
+
+.noteItem {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.assetGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.segmentList {
+  display: grid;
+  gap: 16px;
+}
+
+.segmentCard {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.segmentHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.segmentHeader h4 {
+  margin: 0 0 6px;
+  font-size: 1.08rem;
+}
+
+.segmentHeader p,
+.segmentCue,
+.breakdownBlock li p {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.focusTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  align-content: flex-start;
+}
+
+.focusTags span {
+  padding: 0.36rem 0.62rem;
+  border-radius: 999px;
+  background: rgba(104, 184, 255, 0.12);
+  color: var(--accent-blue);
+  font-size: 0.8rem;
+}
+
+.breakdownGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.breakdownBlock {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.breakdownBlock ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 1.15rem;
+}
+
+.breakdownBlock li span {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+}
+
+.pipelineList {
+  display: grid;
+  gap: 12px;
+}
+
+.pipelineItem {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.pipelineStatus {
+  width: 12px;
+  height: 12px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #7bffca, #68b8ff);
+  box-shadow: 0 0 18px rgba(104, 184, 255, 0.45);
+}
+
+@media (max-width: 1040px) {
+  .previewCard,
+  .splitRow,
+  .assetGrid,
+  .breakdownGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .segmentHeader {
+    display: grid;
+  }
+
+  .focusTags {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 720px) {
+  .summaryGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .segmentRail {
+    flex-direction: column;
+  }
+
+  .splitRow {
+    grid-template-columns: 1fr;
+  }
+}

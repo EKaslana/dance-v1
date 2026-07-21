@@ -1,0 +1,15 @@
+:root {
+  --bg-0: #120f24;
+  --bg-1: #1a1440;
+  --bg-2: #2a1d56;
+  --accent-purple: #a855f7;
+  --accent-pink: #ff73c6;
+  --accent-blue: #68b8ff;
+  --text-primary: #f7f4ff;
+  --text-secondary: #cbc4ea;
+  --line-soft: rgba(255, 255, 255, 0.12);
+  --panel-bg: rgba(20, 16, 42, 0.62);
+  --shadow-soft: 0 24px 80px rgba(7, 6, 18, 0.46);
+  --font-display: 'Space Grotesk', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+  --font-body: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+}

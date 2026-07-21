@@ -14,7 +14,6 @@
 }
 
 .item {
-  --effect: 0;
   position: relative;
 }
 
@@ -29,15 +28,16 @@
 }
 
 .marker {
-  width: calc(var(--marker-length) * (0.68 + var(--effect) * 0.32));
+  width: calc(var(--marker-length) * 0.68);
   height: 2px;
   border-radius: 999px;
   background:
     linear-gradient(90deg, rgba(255, 255, 255, 0), var(--marker-color), rgba(255, 255, 255, 0));
   box-shadow: 0 0 18px rgba(168, 85, 247, 0.4);
-  opacity: calc(0.32 + var(--effect) * 0.68);
-  transform: translateY(calc(var(--effect) * -4px));
+  opacity: 0.32;
+  transform: translateY(0);
   transform-origin: center;
+  transition: transform 180ms ease, opacity 180ms ease, width 180ms ease;
 }
 
 .label {
@@ -46,24 +46,56 @@
   gap: 10px;
   border-radius: 999px;
   padding: 0.52rem 0.9rem;
-  background: rgba(255, 255, 255, calc(0.04 + var(--effect) * 0.05));
-  border: 1px solid rgba(255, 255, 255, calc(0.06 + var(--effect) * 0.12));
-  transform: translateY(calc(var(--effect) * -1 * var(--max-shift)));
-  transition: border-color 160ms ease, background-color 160ms ease;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transform: translateY(0);
+  box-shadow:
+    0 0 0 rgba(0, 0, 0, 0),
+    0 10px 22px rgba(11, 9, 26, 0.12);
+  transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
 }
 
 .index {
   font-size: 0.72rem;
-  color: rgba(203, 196, 234, calc(0.78 + var(--effect) * 0.22));
+  color: rgba(203, 196, 234, 0.78);
   letter-spacing: 0.14em;
+  transition: color 160ms ease;
 }
 
 .text {
-  color: color-mix(in srgb, var(--text-color) calc(82% - var(--effect) * 22%), var(--accent-color));
+  color: color-mix(in srgb, var(--text-color) 82%, var(--accent-color));
   font-family: var(--font-display);
   font-size: var(--font-size);
   letter-spacing: 0.02em;
   white-space: nowrap;
+  transition: color 160ms ease;
+}
+
+.item:hover .marker,
+.item:focus-within .marker {
+  width: var(--marker-length);
+  opacity: 1;
+  transform: translateY(-4px);
+}
+
+.item:hover .label,
+.item:focus-within .label {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.18);
+  transform: translateY(calc(-1 * var(--max-shift)));
+  box-shadow:
+    0 0 0 rgba(0, 0, 0, 0),
+    0 16px 32px rgba(11, 9, 26, 0.24);
+}
+
+.item:hover .index,
+.item:focus-within .index {
+  color: rgba(203, 196, 234, 1);
+}
+
+.item:hover .text,
+.item:focus-within .text {
+  color: color-mix(in srgb, var(--text-color) 60%, var(--accent-color));
 }
 
 .item[aria-current='page'] .label {

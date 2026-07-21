@@ -34,14 +34,10 @@ export function AppShell() {
           markerColor="rgba(103, 184, 255, 0.52)"
           showIndex
           showMarker
-          proximityRadius={132}
           maxShift={14}
-          falloff="smooth"
           markerLength={44}
           itemGap={18}
           fontSize={1}
-          smoothing={130}
-          defaultActive={0}
         />
 
         <div className={styles.systemMeta}>

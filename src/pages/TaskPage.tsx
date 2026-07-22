@@ -2,51 +2,84 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PageFrame } from '../components/layout/PageFrame'
 import { PageHero } from '../components/layout/PageHero'
+import { DemoFlow } from '../features/demo-flow/DemoFlow'
 import { useDevMode } from '../features/dev-mode/useDevMode'
 import { getReadableVideoTitle } from '../features/parse/presentation'
-import { getParseTask, getParseTasks, retryParseTask } from '../features/parse/store'
+import { getParseResult, getParseTask, getParseTasks, retryParseTask } from '../features/parse/store'
 import type { ParseTask, ParseTaskStatus, PipelineStageStatus } from '../features/parse/types'
+import { getPracticeRecords } from '../features/progress/store'
 import styles from './TaskPage.module.css'
 
-function formatDuration(seconds: number) {
-  const minutes = Math.floor(seconds / 60)
-  const remain = Math.floor(seconds % 60)
-  return `${minutes}:${remain.toString().padStart(2, '0')}`
+const PROCESSING_SEQUENCE: Exclude<ParseTaskStatus, 'pending' | 'completed' | 'failed'>[] = [
+  'preprocessing',
+  'rhythm_analyzing',
+  'pose_analyzing',
+  'segmenting',
+  'breakdown_generating',
+]
+
+const STATUS_COPY: Record<ParseTaskStatus, { label: string; stage: string; detail: string }> = {
+  pending: { label: '待解析', stage: '任务已建立', detail: '视频已入队，正在准备预处理。' },
+  preprocessing: { label: '预处理中', stage: '视频预处理', detail: '正在校验视频基础信息与可用性。' },
+  rhythm_analyzing: { label: '节拍分析中', stage: '节拍与乐句分析', detail: '正在识别拍点、强拍和乐句边界。' },
+  pose_analyzing: { label: '姿态分析中', stage: '姿态与方向分析', detail: '正在识别手部路径、方向变化和能量峰值。' },
+  segmenting: { label: '片段生成中', stage: '学习片段切分', detail: '正在把拍点与动作变化合并为学习片段。' },
+  breakdown_generating: { label: '拆解生成中', stage: '动作拆解与视角准备', detail: '正在生成动作提示、风险提醒与跟练视角。' },
+  completed: { label: '已完成', stage: '结果已就绪', detail: '解析结果已与任务 ID 绑定，可以进入结果页。' },
+  failed: { label: '解析失败', stage: '等待恢复', detail: '当前任务已停止，可以保留原 ID 直接重试。' },
 }
 
-function statusLabel(status: ParseTaskStatus) {
-  if (status === 'pending') return '待解析'
-  if (status === 'in_progress') return '解析中'
-  if (status === 'completed') return '已完成'
-  return '失败'
+const STAGE_DETAILS = [
+  STATUS_COPY.preprocessing,
+  STATUS_COPY.rhythm_analyzing,
+  STATUS_COPY.pose_analyzing,
+  STATUS_COPY.segmenting,
+  STATUS_COPY.breakdown_generating,
+]
+
+function statusTone(status: ParseTaskStatus) {
+  if (status === 'pending' || status === 'completed' || status === 'failed') return status
+  return 'in_progress'
 }
 
 function stageStatusLabel(status: PipelineStageStatus) {
   if (status === 'completed') return '完成'
   if (status === 'in_progress') return '处理中'
-  if (status === 'failed') return '失败'
   return '等待中'
 }
 
+function buildStageRows(task: ParseTask) {
+  const currentIndex = PROCESSING_SEQUENCE.indexOf(
+    task.status as Exclude<ParseTaskStatus, 'pending' | 'completed' | 'failed'>,
+  )
+  const completedFromProgress = Math.min(
+    Math.floor((task.progress / 100) * PROCESSING_SEQUENCE.length),
+    PROCESSING_SEQUENCE.length,
+  )
+
+  return STAGE_DETAILS.map((copy, index) => {
+    let status: PipelineStageStatus = 'pending'
+
+    if (task.status === 'completed' || index < currentIndex || (task.status === 'failed' && index < completedFromProgress)) {
+      status = 'completed'
+    } else if (index === currentIndex) {
+      status = 'in_progress'
+    }
+
+    return { id: PROCESSING_SEQUENCE[index], ...copy, status }
+  })
+}
+
 function statusDescription(task: ParseTask, isDevMode: boolean) {
-  if (task.status === 'pending') {
-    return isDevMode
-      ? '任务已经创建，前端正在等待解析链路真正开始推进。'
-      : '视频已经进入队列，系统正在准备开始解析。'
+  if (task.status === 'failed') {
+    return task.errorMessage ?? STATUS_COPY.failed.detail
   }
 
-  if (task.status === 'in_progress') {
-    const activeStage = task.pipeline.find((stage) => stage.status === 'in_progress')
-    return activeStage?.detail ?? '系统正在后台处理视频。'
+  if (isDevMode) {
+    return `${STATUS_COPY[task.status].detail} 当前契约进度 ${task.progress}%。`
   }
 
-  if (task.status === 'completed') {
-    return isDevMode
-      ? '整条异步链路已经闭环，现在可以进入结果页验证结构化输出。'
-      : '系统已经完成解析，你现在可以进入结果页继续查看和跟练。'
-  }
-
-  return task.errorMessage ?? '当前任务失败了，可以重试一次继续生成结果。'
+  return STATUS_COPY[task.status].detail
 }
 
 export function TaskPage() {
@@ -57,24 +90,18 @@ export function TaskPage() {
   const [tasks, setTasks] = useState(() => getParseTasks())
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setTasks(getParseTasks())
-    }, 900)
-
+    const timer = window.setInterval(() => setTasks(getParseTasks()), 900)
     return () => window.clearInterval(timer)
   }, [])
 
   const selectedTask = useMemo(() => {
-    if (taskId) {
-      return tasks.find((task) => task.taskId === taskId) ?? getParseTask(taskId)
-    }
-
+    if (taskId) return tasks.find((task) => task.id === taskId) ?? getParseTask(taskId)
     return tasks[0] ?? null
   }, [taskId, tasks])
 
   useEffect(() => {
     if (!taskId && tasks[0]) {
-      setSearchParams({ task: tasks[0].taskId }, { replace: true })
+      setSearchParams({ task: tasks[0].id }, { replace: true })
     }
   }, [setSearchParams, taskId, tasks])
 
@@ -85,68 +112,73 @@ export function TaskPage() {
           <PageHero
             eyebrow="Parse Tasks"
             title="还没有解析任务"
-            description="先回到首页创建一条解析任务，再回来查看待解析、解析中和完成后的状态变化。"
-            tag={isDevMode ? 'Step 3 Empty' : undefined}
+            description="先回到首页创建一条解析任务，再回来查看规范的状态流转。"
+            tag={isDevMode ? 'Step 8 Empty' : undefined}
             asideTitle="先创建任务"
-            asideText="Step 3 关注的是任务流本身，所以这里会在有任务之后展示完整的状态推进。"
+            asideText="页面不会用静态占位任务冒充真实演示链路。"
           />
         }
       >
-        <section className={styles.emptyCard}>
-          <h3>当前没有可展示的任务流</h3>
-          <p>回到首页发起一次视频解析后，这里就会开始展示任务状态推进、当前阶段和进入结果页的按钮。</p>
-        </section>
+        <div className={styles.layout}>
+          <DemoFlow current="task" />
+          <section className={styles.emptyCard}>
+            <h3>当前没有可展示的任务流</h3>
+            <p>回首页一键开始完整演示，即可进入可追踪、可失败、可重试的任务状态。</p>
+            <button type="button" className={styles.primaryButton} onClick={() => navigate('/')}>回首页开始演示</button>
+          </section>
+        </div>
       </PageFrame>
     )
   }
 
-  const currentStage = selectedTask.pipeline.find((stage) => stage.status === 'in_progress')
-  const failedStage = selectedTask.pipeline.find((stage) => stage.status === 'failed')
+  const result = selectedTask.resultAvailable ? getParseResult(selectedTask.id) : null
+  const stages = buildStageRows(selectedTask)
   const displayTitle = isDevMode
     ? selectedTask.source.title
-    : getReadableVideoTitle(selectedTask.source.title, selectedTask.preview.style, 'task')
+    : getReadableVideoTitle(selectedTask.source.title, result?.summary.style ?? '手势舞', 'task')
+  const hasPractice = getPracticeRecords().some((record) => record.taskId === selectedTask.id)
 
   return (
     <PageFrame
       hero={
         <PageHero
           eyebrow="Parse Tasks"
-          title="解析任务页让异步处理过程真正可见"
+          title="解析任务页让每个处理阶段可见"
           description={
             isDevMode
-              ? '当前页面负责证明系统不是“一键跳结果”的假异步：任务创建后会经历待解析、处理中、完成或失败，并给出明确的下一步动作。'
-              : '这里会实时展示视频解析到了哪一步，让你知道系统正在后台处理什么，完成后再进入结果页。'
+              ? '任务页现已直接使用 SHARED_CONTRACT v1 的细分状态、进度和 resultAvailable，不再使用简化 in_progress 状态。'
+              : '你可以看到视频正在预处理、分析节拍、识别姿态还是生成动作拆解。'
           }
-          tag={isDevMode ? 'Step 3 Task Flow' : undefined}
+          tag={isDevMode ? 'Contract-aligned Task Flow' : undefined}
           asideTitle={displayTitle}
           asideText={statusDescription(selectedTask, isDevMode)}
-          asideSteps={[
-            '首页创建任务后先进入这里，而不是直接跳结果页。',
-            '任务会依次显示待解析、处理中、已完成或失败。',
-            '完成后可一键进入结果页，失败时可原地重试。',
-          ]}
+          asideSteps={['首页创建任务', '按契约状态跟踪进度', '完成后进入结果页，失败则原地重试']}
         />
       }
     >
       <div className={styles.layout}>
+        <DemoFlow
+          current="task"
+          taskId={selectedTask.id}
+          hasResult={selectedTask.resultAvailable}
+          hasPractice={hasPractice}
+        />
+
         <section className={styles.summaryGrid}>
           <article className={styles.summaryCard}>
             <span className={styles.summaryLabel}>当前状态</span>
-            <strong>{statusLabel(selectedTask.status)}</strong>
+            <strong>{STATUS_COPY[selectedTask.status].label}</strong>
             <p>{statusDescription(selectedTask, isDevMode)}</p>
           </article>
           <article className={styles.summaryCard}>
-            <span className={styles.summaryLabel}>解析风格预判</span>
-            <strong>{selectedTask.preview.style}</strong>
-            <p>
-              {selectedTask.preview.segmentCount} 段 · {selectedTask.preview.bpm} BPM · 预计{' '}
-              {formatDuration(selectedTask.preview.durationSec)}
-            </p>
+            <span className={styles.summaryLabel}>契约进度</span>
+            <strong>{selectedTask.progress}%</strong>
+            <p>progress 始终保持 0–100；只有完成后 resultAvailable 才会变为 true。</p>
           </article>
           <article className={styles.summaryCard}>
             <span className={styles.summaryLabel}>当前执行阶段</span>
-            <strong>{failedStage?.label ?? currentStage?.label ?? '已完成全部阶段'}</strong>
-            <p>{failedStage?.detail ?? currentStage?.detail ?? '结果已准备好，可以进入结果页。'}</p>
+            <strong>{STATUS_COPY[selectedTask.status].stage}</strong>
+            <p>{selectedTask.resultAvailable ? '结果已安全绑定到当前任务。' : '结果未就绪前不会把任务冒充为解析结果。'}</p>
           </article>
         </section>
 
@@ -156,29 +188,24 @@ export function TaskPage() {
               <span className={styles.panelKicker}>Task Queue</span>
               <h3 className={styles.sectionTitle}>任务列表</h3>
             </div>
-
             <div className={styles.taskList}>
               {tasks.map((task) => (
                 <button
-                  key={task.taskId}
+                  key={task.id}
                   type="button"
-                  className={`${styles.taskItem} ${task.taskId === selectedTask.taskId ? styles.taskItemActive : ''}`}
-                  onClick={() => setSearchParams({ task: task.taskId })}
+                  className={`${styles.taskItem} ${task.id === selectedTask.id ? styles.taskItemActive : ''}`}
+                  onClick={() => setSearchParams({ task: task.id })}
                 >
                   <div className={styles.taskMain}>
-                    <span className={`${styles.statusPill} ${styles[`status${task.status}`]}`}>
-                      {statusLabel(task.status)}
+                    <span className={`${styles.statusPill} ${styles[`status${statusTone(task.status)}`]}`}>
+                      {STATUS_COPY[task.status].label}
                     </span>
-                    <strong>
-                      {isDevMode
-                        ? task.source.title
-                        : getReadableVideoTitle(task.source.title, task.preview.style, 'task')}
-                    </strong>
+                    <strong>{task.source.title}</strong>
                     <p>{statusDescription(task, isDevMode)}</p>
                   </div>
                   <div className={styles.taskMeta}>
-                    <span>{task.preview.style}</span>
-                    <span>{task.preview.segmentCount} 段</span>
+                    <span>{task.progress}%</span>
+                    <span>{task.resultAvailable ? '结果可用' : '结果未就绪'}</span>
                   </div>
                 </button>
               ))}
@@ -192,18 +219,16 @@ export function TaskPage() {
             </div>
 
             <div className={styles.detailMeta}>
-              <span>{selectedTask.source.inputUrl}</span>
-              <span>关注点：{selectedTask.preview.focusAreas.join(' / ')}</span>
+              <span>{selectedTask.source.inputUrl ?? selectedTask.source.originalFilename ?? '未提供输入名称'}</span>
+              <span>任务 ID：{selectedTask.id}</span>
             </div>
 
             <div className={styles.pipelineList}>
-              {selectedTask.pipeline.map((stage) => (
+              {stages.map((stage) => (
                 <article key={stage.id} className={styles.pipelineItem}>
                   <div className={`${styles.pipelineDot} ${styles[`dot${stage.status}`]}`} />
                   <div>
-                    <strong>
-                      {stage.label} · {stageStatusLabel(stage.status)}
-                    </strong>
+                    <strong>{stage.stage} · {stageStatusLabel(stage.status)}</strong>
                     <p>{stage.detail}</p>
                   </div>
                 </article>
@@ -211,27 +236,21 @@ export function TaskPage() {
             </div>
 
             <div className={styles.noteCard}>
-              <strong>{selectedTask.status === 'failed' ? '失败说明' : '低置信度提醒'}</strong>
+              <strong>{selectedTask.status === 'failed' ? '失败说明' : result ? '低置信度提醒' : '结果门禁'}</strong>
               {selectedTask.status === 'failed' ? (
                 <p>{selectedTask.errorMessage}</p>
-              ) : selectedTask.lowConfidenceNotes.length > 0 ? (
+              ) : result?.lowConfidenceNotes.length ? (
                 <ul className={styles.noteList}>
-                  {selectedTask.lowConfidenceNotes.map((note) => (
-                    <li key={note}>{note}</li>
-                  ))}
+                  {result.lowConfidenceNotes.map((note) => <li key={note}>{note}</li>)}
                 </ul>
               ) : (
-                <p>当前任务的片段置信度整体稳定，完成后可直接进入结果页。</p>
+                <p>{result ? '当前结果置信度整体稳定，可以进入结果页。' : '任务未完成前，结果页与练习页保持锁定。'}</p>
               )}
             </div>
 
             <div className={styles.actions}>
-              {selectedTask.status === 'completed' ? (
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  onClick={() => navigate(`/results?task=${selectedTask.taskId}`)}
-                >
+              {selectedTask.resultAvailable ? (
+                <button type="button" className={styles.primaryButton} onClick={() => navigate(`/results?task=${selectedTask.id}`)}>
                   进入结果页
                 </button>
               ) : null}
@@ -240,16 +259,14 @@ export function TaskPage() {
                   type="button"
                   className={styles.primaryButton}
                   onClick={() => {
-                    retryParseTask(selectedTask.taskId)
+                    retryParseTask(selectedTask.id)
                     setTasks(getParseTasks())
                   }}
                 >
                   重试任务
                 </button>
               ) : null}
-              <button type="button" className={styles.ghostButton} onClick={() => navigate('/')}>
-                返回首页继续创建
-              </button>
+              <button type="button" className={styles.ghostButton} onClick={() => navigate('/')}>返回首页继续创建</button>
             </div>
           </section>
         </section>

@@ -3,7 +3,6 @@ import type {
   MotionBreakdown,
   ParsePipelineStage,
   ParseTask,
-  ParseTaskPreview,
   ParseTaskStatus,
   ParseResult,
   Segment,
@@ -23,11 +22,33 @@ const TASK_STAGE_BLUEPRINT = [
 ] as const
 
 const STAGE_WINDOW_SEC = 1.25
+const PENDING_WINDOW_SEC = 0.55
 const FAILURE_STAGE_INDEX = 4
+
+const PROCESSING_STATUSES: Exclude<ParseTaskStatus, 'pending' | 'completed' | 'failed'>[] = [
+  'preprocessing',
+  'rhythm_analyzing',
+  'pose_analyzing',
+  'segmenting',
+  'breakdown_generating',
+]
+
+const TASK_STATUS_VALUES: ParseTaskStatus[] = [
+  'pending',
+  ...PROCESSING_STATUSES,
+  'completed',
+  'failed',
+]
 
 type CreateParseInput = {
   inputUrl: string
   title?: string
+}
+
+type StoredParseTask = {
+  task: ParseTask
+  result: ParseResult
+  shouldFail: boolean
 }
 
 function getStorage() {
@@ -58,7 +79,99 @@ function writeAll(results: ParseResult[]) {
   storage?.setItem(RESULT_STORAGE_KEY, JSON.stringify(results))
 }
 
-function readTasks(): ParseTask[] {
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
+}
+
+function isParseResult(value: unknown): value is ParseResult {
+  const candidate = asRecord(value)
+  return Boolean(candidate && typeof candidate.taskId === 'string' && candidate.status === 'completed')
+}
+
+function normalizeStoredTask(value: unknown): StoredParseTask | null {
+  const candidate = asRecord(value)
+
+  if (!candidate) {
+    return null
+  }
+
+  const wrappedTask = asRecord(candidate.task)
+
+  if (
+    wrappedTask &&
+    typeof wrappedTask.id === 'string' &&
+    TASK_STATUS_VALUES.includes(wrappedTask.status as ParseTaskStatus) &&
+    isParseResult(candidate.result)
+  ) {
+    return {
+      task: wrappedTask as ParseTask,
+      result: candidate.result,
+      shouldFail: candidate.shouldFail === true,
+    }
+  }
+
+  const legacyResult = candidate.result
+  const legacySource = asRecord(candidate.source)
+
+  if (typeof candidate.taskId !== 'string' || !legacySource || !isParseResult(legacyResult)) {
+    return null
+  }
+
+  const legacyPipeline = Array.isArray(candidate.pipeline) ? candidate.pipeline : []
+  const activeStage = legacyPipeline
+    .map(asRecord)
+    .find((stage) => stage?.status === 'in_progress')
+  const completedStageCount = legacyPipeline.filter((stage) => asRecord(stage)?.status === 'completed').length
+  const legacyStatus = candidate.status
+  let status: ParseTaskStatus = 'pending'
+
+  if (legacyStatus === 'completed' || legacyStatus === 'failed') {
+    status = legacyStatus
+  } else if (legacyStatus === 'in_progress') {
+    const activeId = activeStage?.id
+    status =
+      activeId === 'rhythm'
+        ? 'rhythm_analyzing'
+        : activeId === 'pose'
+          ? 'pose_analyzing'
+          : activeId === 'segmentation'
+            ? 'segmenting'
+            : activeId === 'view' || activeId === 'breakdown'
+              ? 'breakdown_generating'
+              : 'preprocessing'
+  }
+
+  const createdAt = typeof candidate.createdAt === 'string' ? candidate.createdAt : legacyResult.source.submittedAt
+  const updatedAt = typeof candidate.updatedAt === 'string' ? candidate.updatedAt : createdAt
+  const completedAt = typeof candidate.completedAt === 'string' ? candidate.completedAt : undefined
+  const errorMessage = typeof candidate.errorMessage === 'string' ? candidate.errorMessage : undefined
+
+  return {
+    task: {
+      id: candidate.taskId,
+      source: {
+        title: typeof legacySource.title === 'string' ? legacySource.title : legacyResult.source.title,
+        inputUrl: typeof legacySource.inputUrl === 'string' ? legacySource.inputUrl : legacyResult.source.inputUrl,
+      },
+      status,
+      progress:
+        status === 'completed'
+          ? 100
+          : status === 'failed'
+            ? Math.min(Math.round((completedStageCount / TASK_STAGE_BLUEPRINT.length) * 100), 99)
+            : Math.min(Math.round((completedStageCount / TASK_STAGE_BLUEPRINT.length) * 100), 95),
+      createdAt,
+      updatedAt,
+      completedAt,
+      errorMessage,
+      resultAvailable: status === 'completed',
+    },
+    result: legacyResult,
+    shouldFail: candidate.shouldFail === true,
+  }
+}
+
+function readTaskRecords(): StoredParseTask[] {
   const storage = getStorage()
   const raw = storage?.getItem(TASK_STORAGE_KEY)
 
@@ -67,13 +180,16 @@ function readTasks(): ParseTask[] {
   }
 
   try {
-    return JSON.parse(raw) as ParseTask[]
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed)
+      ? parsed.map(normalizeStoredTask).filter((task): task is StoredParseTask => Boolean(task))
+      : []
   } catch {
     return []
   }
 }
 
-function writeTasks(tasks: ParseTask[]) {
+function writeTaskRecords(tasks: StoredParseTask[]) {
   const storage = getStorage()
   storage?.setItem(TASK_STORAGE_KEY, JSON.stringify(tasks))
 }
@@ -261,98 +377,41 @@ function buildResultPipeline(seed: number, segmentCount: number): ParsePipelineS
   ]
 }
 
-function createTaskPreview(result: ParseResult): ParseTaskPreview {
-  return {
-    durationSec: result.summary.durationSec,
-    bpm: result.summary.bpm,
-    style: result.summary.style,
-    focusAreas: result.summary.focusAreas,
-    segmentCount: result.summary.segmentCount,
-  }
-}
+function deriveTaskState(record: StoredParseTask, elapsedSec: number) {
+  const processingElapsed = Math.max(elapsedSec - PENDING_WINDOW_SEC, 0)
+  const totalDurationSec = PENDING_WINDOW_SEC + PROCESSING_STATUSES.length * STAGE_WINDOW_SEC
+  const failureAtSec =
+    PENDING_WINDOW_SEC + FAILURE_STAGE_INDEX * STAGE_WINDOW_SEC + STAGE_WINDOW_SEC * 0.72
 
-function buildTaskPipeline(task: ParseTask, elapsedSec: number): ParsePipelineStage[] {
-  return TASK_STAGE_BLUEPRINT.map((stage, index) => {
-    const startSec = index * STAGE_WINDOW_SEC
-    const endSec = startSec + STAGE_WINDOW_SEC
-
-    if (task.shouldFail && index === FAILURE_STAGE_INDEX && elapsedSec >= startSec + STAGE_WINDOW_SEC * 0.72) {
-      return {
-        id: stage.id,
-        label: stage.label,
-        status: 'failed',
-        detail: '当前阶段在补全视角资源时失败，需要重新发起解析或重试。',
-      }
-    }
-
-    if (elapsedSec >= endSec) {
-      return {
-        id: stage.id,
-        label: stage.label,
-        status: 'completed',
-        detail:
-          index === 0
-            ? '视频输入、时长与基础元数据已完成校验。'
-            : index === 1
-              ? '节拍、强拍与乐句候选已完成抽取。'
-              : index === 2
-                ? '姿态变化与动作关键点已完成提取。'
-                : index === 3
-                  ? `已切出 ${task.preview.segmentCount} 个学习片段。`
-                  : index === 4
-                    ? '正面参考与背面跟练资源位已准备完成。'
-                    : '动作提示、风险提醒与练习 cue 已整理完成。',
-      }
-    }
-
-    if (elapsedSec >= startSec) {
-      return {
-        id: stage.id,
-        label: stage.label,
-        status: 'in_progress',
-        detail:
-          index === 0
-            ? '正在读取视频基础信息并建立解析任务。'
-            : index === 1
-              ? '正在识别强拍位置与乐句边界。'
-              : index === 2
-                ? '正在识别姿态变化、方向切换和高能动作。'
-                : index === 3
-                  ? '正在生成学习片段边界与时间轴。'
-                  : index === 4
-                    ? '正在补全正面/背面参考资源位。'
-                    : '正在生成动作提示与低置信度提醒。',
-      }
-    }
-
+  if (record.shouldFail && elapsedSec >= failureAtSec) {
     return {
-      id: stage.id,
-      label: stage.label,
-      status: 'pending',
-      detail: '等待前置阶段完成后开始处理。',
+      status: 'failed' as const,
+      progress: Math.min(Math.max(Math.round((elapsedSec / totalDurationSec) * 100), 1), 99),
     }
-  })
+  }
+
+  if (elapsedSec >= totalDurationSec) {
+    return { status: 'completed' as const, progress: 100 }
+  }
+
+  if (elapsedSec < PENDING_WINDOW_SEC) {
+    return { status: 'pending' as const, progress: 0 }
+  }
+
+  const processingIndex = Math.min(
+    Math.floor(processingElapsed / STAGE_WINDOW_SEC),
+    PROCESSING_STATUSES.length - 1,
+  )
+
+  return {
+    status: PROCESSING_STATUSES[processingIndex],
+    progress: Math.min(Math.max(Math.round((elapsedSec / totalDurationSec) * 100), 1), 99),
+  }
 }
 
-function deriveTaskStatus(task: ParseTask, elapsedSec: number): ParseTaskStatus {
-  if (task.shouldFail && elapsedSec >= FAILURE_STAGE_INDEX * STAGE_WINDOW_SEC + STAGE_WINDOW_SEC * 0.72) {
-    return 'failed'
-  }
-
-  if (elapsedSec >= TASK_STAGE_BLUEPRINT.length * STAGE_WINDOW_SEC) {
-    return 'completed'
-  }
-
-  if (elapsedSec >= 0.55) {
-    return 'in_progress'
-  }
-
-  return 'pending'
-}
-
-function syncTasks() {
-  const existingTasks = readTasks()
-  if (existingTasks.length === 0) {
+function syncTasks(): ParseTask[] {
+  const existingRecords = readTaskRecords()
+  if (existingRecords.length === 0) {
     return []
   }
 
@@ -361,52 +420,53 @@ function syncTasks() {
   let taskChanged = false
   let resultChanged = false
 
-  const nextTasks = existingTasks
-    .map((task) => {
-      const elapsedSec = Math.max((now - Date.parse(task.createdAt)) / 1000, 0)
-      const nextStatus = deriveTaskStatus(task, elapsedSec)
-      const nextPipeline = buildTaskPipeline(task, elapsedSec)
-      const statusChanged = task.status !== nextStatus
-      const pipelineChanged = JSON.stringify(task.pipeline) !== JSON.stringify(nextPipeline)
+  const nextRecords = existingRecords
+    .map((record) => {
+      const elapsedSec = Math.max((now - Date.parse(record.task.createdAt)) / 1000, 0)
+      const nextState = deriveTaskState(record, elapsedSec)
+      const stateChanged =
+        record.task.status !== nextState.status || record.task.progress !== nextState.progress
       const nextTask: ParseTask = {
-        ...task,
-        status: nextStatus,
-        pipeline: nextPipeline,
-        updatedAt: statusChanged || pipelineChanged ? new Date(now).toISOString() : task.updatedAt,
+        ...record.task,
+        status: nextState.status,
+        progress: nextState.progress,
+        updatedAt: stateChanged ? new Date(now).toISOString() : record.task.updatedAt,
         completedAt:
-          nextStatus === 'completed' ? task.completedAt ?? new Date(now).toISOString() : undefined,
-        errorMessage:
-          nextStatus === 'failed'
-            ? task.errorMessage ?? '补视角阶段失败，建议重试任务或更换一条输入视频。'
+          nextState.status === 'completed' || nextState.status === 'failed'
+            ? record.task.completedAt ?? new Date(now).toISOString()
             : undefined,
+        errorMessage:
+          nextState.status === 'failed'
+            ? record.task.errorMessage ?? '补视角阶段失败，建议重试任务或更换一条输入视频。'
+            : undefined,
+        resultAvailable: nextState.status === 'completed',
       }
 
-      if (JSON.stringify(nextTask) !== JSON.stringify(task)) {
+      if (JSON.stringify(nextTask) !== JSON.stringify(record.task)) {
         taskChanged = true
       }
 
       if (
         nextTask.status === 'completed' &&
-        nextTask.result &&
-        !results.some((result) => result.taskId === nextTask.taskId)
+        !results.some((result) => result.taskId === nextTask.id)
       ) {
-        results.unshift(nextTask.result)
+        results.unshift(record.result)
         resultChanged = true
       }
 
-      return nextTask
+      return { ...record, task: nextTask }
     })
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .sort((a, b) => Date.parse(b.task.createdAt) - Date.parse(a.task.createdAt))
 
   if (taskChanged) {
-    writeTasks(nextTasks)
+    writeTaskRecords(nextRecords)
   }
 
   if (resultChanged) {
     writeAll(results.slice(0, 12))
   }
 
-  return nextTasks
+  return nextRecords.map((record) => record.task)
 }
 
 function buildParseResult({
@@ -487,33 +547,25 @@ export function createParseTask({ inputUrl, title }: CreateParseInput): ParseTas
     timestamp,
   })
   const task: ParseTask = {
-    taskId,
+    id: taskId,
+    source: {
+      title: normalizedTitle,
+      inputUrl,
+    },
     status: 'pending',
-    source: result.source,
-    preview: createTaskPreview(result),
-    pipeline: buildTaskPipeline(
-      {
-        taskId,
-        status: 'pending',
-        source: result.source,
-        preview: createTaskPreview(result),
-        pipeline: [],
-        lowConfidenceNotes: result.lowConfidenceNotes,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-        result,
-      },
-      0,
-    ),
-    lowConfidenceNotes: result.lowConfidenceNotes,
+    progress: 0,
     createdAt: timestamp,
     updatedAt: timestamp,
+    resultAvailable: false,
+  }
+  const record: StoredParseTask = {
+    task,
     result,
     shouldFail: /fail|失败/i.test(`${inputUrl} ${normalizedTitle}`),
   }
 
-  const existing = readTasks().filter((item) => item.taskId !== task.taskId)
-  writeTasks([task, ...existing].slice(0, 12))
+  const existing = readTaskRecords().filter((item) => item.task.id !== task.id)
+  writeTaskRecords([record, ...existing].slice(0, 12))
   return task
 }
 
@@ -549,41 +601,43 @@ export function getParseTask(taskId: string | null) {
     return tasks[0] ?? null
   }
 
-  return tasks.find((task) => task.taskId === taskId) ?? null
+  return tasks.find((task) => task.id === taskId) ?? null
 }
 
 export function retryParseTask(taskId: string) {
-  const tasks = readTasks()
-  const index = tasks.findIndex((task) => task.taskId === taskId)
+  const records = readTaskRecords()
+  const index = records.findIndex((record) => record.task.id === taskId)
 
   if (index === -1) {
     return null
   }
 
   const now = new Date().toISOString()
-  const current = tasks[index]
+  const current = records[index]
+  const inputUrl = current.task.source.inputUrl ?? current.result.source.inputUrl
   const nextResult = buildParseResult({
-    inputUrl: current.source.inputUrl,
-    title: current.source.title,
-    taskId: current.taskId,
+    inputUrl,
+    title: current.task.source.title,
+    taskId: current.task.id,
     timestamp: now,
   })
   const retried: ParseTask = {
-    ...current,
+    ...current.task,
     status: 'pending',
-    preview: createTaskPreview(nextResult),
-    pipeline: buildTaskPipeline(current, 0),
-    lowConfidenceNotes: nextResult.lowConfidenceNotes,
+    progress: 0,
     createdAt: now,
     updatedAt: now,
     completedAt: undefined,
     errorMessage: undefined,
-    result: nextResult,
-    shouldFail: false,
+    resultAvailable: false,
   }
 
-  const nextTasks = tasks.map((task) => (task.taskId === taskId ? retried : task))
-  writeTasks(nextTasks)
+  const nextRecords = records.map((record) =>
+    record.task.id === taskId
+      ? { task: retried, result: nextResult, shouldFail: false }
+      : record,
+  )
+  writeTaskRecords(nextRecords)
   writeAll(readAll().filter((result) => result.taskId !== taskId))
   return retried
 }

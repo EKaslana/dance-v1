@@ -80,6 +80,10 @@
   gap: 10px;
 }
 
+.navSlot {
+  min-width: 0;
+}
+
 .metaChip,
 .metaHint {
   display: inline-flex;
@@ -123,14 +127,19 @@
   padding-top: 24px;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1360px) {
   .header {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(220px, 1fr) auto;
     gap: 16px;
   }
 
+  .navSlot {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
   .systemMeta {
-    justify-content: flex-start;
+    justify-content: flex-end;
     flex-wrap: wrap;
   }
 }
@@ -142,5 +151,18 @@
 
   .brandTitle {
     font-size: 1.65rem;
+  }
+
+  .header {
+    grid-template-columns: 1fr;
+  }
+
+  .navSlot {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .systemMeta {
+    justify-content: flex-start;
   }
 }

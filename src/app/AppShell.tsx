@@ -27,18 +27,20 @@ export function AppShell() {
           </div>
         </div>
 
-        <TopLineNav
-          items={navItems}
-          accentColor="#A855F7"
-          textColor="#cbc4ea"
-          markerColor="rgba(103, 184, 255, 0.52)"
-          showIndex
-          showMarker
-          maxShift={14}
-          markerLength={44}
-          itemGap={18}
-          fontSize={1}
-        />
+        <div className={styles.navSlot}>
+          <TopLineNav
+            items={navItems}
+            accentColor="#A855F7"
+            textColor="#cbc4ea"
+            markerColor="rgba(103, 184, 255, 0.52)"
+            showIndex
+            showMarker
+            maxShift={14}
+            markerLength={44}
+            itemGap={18}
+            fontSize={1}
+          />
+        </div>
 
         <div className={styles.systemMeta}>
           {isDevMode ? <span className={styles.metaChip}>Step Build View</span> : null}

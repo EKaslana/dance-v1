@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { PageFrame } from '../components/layout/PageFrame'
 import { PageHero } from '../components/layout/PageHero'
+import { DemoFlow } from '../features/demo-flow/DemoFlow'
 import { useDevMode } from '../features/dev-mode/useDevMode'
 import { getReadableVideoTitle } from '../features/parse/presentation'
 import { getParseResult } from '../features/parse/store'
 import type { BeatMarker, MotionBreakdown, Segment, ViewAsset } from '../features/parse/types'
+import { getPracticeRecords } from '../features/progress/store'
 import styles from './ResultsPage.module.css'
 
 type CountMode = 'beats' | 'eight-count' | 'phrases'
@@ -292,19 +294,24 @@ export function ResultsPage() {
           />
         }
       >
-        <section className={styles.emptyCard}>
-          <h3>{isDevMode ? '结果页已准备好接结构化数据' : '结果页会在这里展示你的解析结果'}</h3>
-          <p>
-            {isDevMode
-              ? '下一步请从首页发起一次视频解析，我们会把输出写入本地持久化并跳回这里。'
-              : '先从首页输入一条视频链接，系统会在这里展示节拍、片段和动作提示。'}
-          </p>
-        </section>
+        <div className={styles.layout}>
+          <DemoFlow current="result" taskId={taskId} hasResult={false} hasPractice={false} />
+          <section className={styles.emptyCard}>
+            <h3>{isDevMode ? '结果页已准备好接结构化数据' : '结果页会在这里展示你的解析结果'}</h3>
+            <p>
+              {isDevMode
+                ? '下一步请从首页发起一次视频解析，我们会把输出写入本地持久化并跳回这里。'
+                : '先从首页输入一条视频链接，系统会在这里展示节拍、片段和动作提示。'}
+            </p>
+            <Link className={styles.emptyAction} to="/">回首页发起解析</Link>
+          </section>
+        </div>
       </PageFrame>
     )
   }
 
   const stableResult = result
+  const recommendedSegment = stableResult.segments[0] ?? null
   const displayTitle = isDevMode
     ? stableResult.source.title
     : getReadableVideoTitle(stableResult.source.title, stableResult.summary.style, 'result')
@@ -643,6 +650,32 @@ export function ResultsPage() {
       }
     >
       <div className={styles.layout}>
+        <DemoFlow
+          current="result"
+          taskId={stableResult.taskId}
+          hasResult
+          hasPractice={getPracticeRecords().some((record) => record.taskId === stableResult.taskId)}
+        />
+
+        <section className={styles.practiceHandoff} aria-labelledby="practice-handoff-title">
+          <div>
+            <span className={styles.panelKicker}>Start Here</span>
+            <h2 id="practice-handoff-title">小白先练{recommendedSegment ? `「${recommendedSegment.title}」` : '第一段'}</h2>
+            <p>
+              {recommendedSegment
+                ? `${recommendedSegment.cue} 建议先用 0.75× 慢速和背面跟练视角，练稳后再串联下一段。`
+                : '当前结果没有可练片段，可以回首页换一条演示视频。'}
+            </p>
+          </div>
+          {recommendedSegment ? (
+            <Link className={styles.practiceHandoffAction} to={`/workspace?task=${encodeURIComponent(stableResult.taskId)}`}>
+              进入练习工作台
+            </Link>
+          ) : (
+            <Link className={styles.practiceHandoffAction} to="/">重新选择视频</Link>
+          )}
+        </section>
+
         <section className={styles.previewCard}>
           <div className={styles.previewColumn}>
             <div className={styles.previewMain}>

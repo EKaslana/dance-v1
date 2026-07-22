@@ -1,5 +1,6 @@
 .layout {
   display: grid;
+  gap: 18px;
   min-width: 0;
 }
 
@@ -23,6 +24,33 @@
 .emptyState h2,
 .emptyState p {
   margin: 0;
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.emptyActions a {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  border: 1px solid rgba(104, 184, 255, 0.3);
+  border-radius: 10px;
+  background: rgba(104, 184, 255, 0.08);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.emptyActions a:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 3px;
 }
 
 .emptyState h2 {

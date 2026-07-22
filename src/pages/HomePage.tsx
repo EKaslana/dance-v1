@@ -3,53 +3,59 @@ import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PageFrame } from '../components/layout/PageFrame'
 import { PageHero } from '../components/layout/PageHero'
+import { DemoFlow } from '../features/demo-flow/DemoFlow'
 import { useDevMode } from '../features/dev-mode/useDevMode'
 import { getReadableVideoTitle } from '../features/parse/presentation'
-import { createParseTask, getParseResults, getParseTasks } from '../features/parse/store'
-import { practiceHighlights, seededTasks, valueHighlights } from '../features/home/content'
+import { createParseTask, getParseResult, getParseResults, getParseTasks } from '../features/parse/store'
+import { getPracticeRecords } from '../features/progress/store'
+import { practiceHighlights, valueHighlights } from '../features/home/content'
 import type { ParseTask } from '../features/parse/types'
 import styles from './HomePage.module.css'
 
 function taskSnapshot(task: ParseTask, isDevMode: boolean) {
-  const activeStage = task.pipeline.find((stage) => stage.status === 'in_progress')
+  const result = task.resultAvailable ? getParseResult(task.id) : null
 
   if (task.status === 'completed') {
     return {
-      id: task.taskId,
+      id: task.id,
       label: '已生成结果',
       status: 'completed' as const,
-      title: getReadableVideoTitle(task.source.title, task.preview.style, 'result'),
-      detail: `${task.preview.segmentCount} 段学习片段 · ${task.preview.bpm} BPM · 可直接进入结果页查看。`,
+      title: getReadableVideoTitle(task.source.title, result?.summary.style ?? '手势舞', 'result'),
+      detail: result
+        ? `${result.summary.segmentCount} 段学习片段 · ${result.summary.bpm} BPM · 可直接进入结果页查看。`
+        : '任务已完成，正在恢复结果数据。',
     }
   }
 
   if (task.status === 'failed') {
     return {
-      id: task.taskId,
+      id: task.id,
       label: '解析失败',
       status: 'queued' as const,
-      title: getReadableVideoTitle(task.source.title, task.preview.style, 'task'),
+      title: getReadableVideoTitle(task.source.title, result?.summary.style ?? '手势舞', 'task'),
       detail:
         task.errorMessage ??
         (isDevMode ? '视角补全阶段失败，需要人工重试任务。' : '这次解析没有成功，可以进入任务页重试。'),
     }
   }
 
-  if (task.status === 'in_progress') {
+  if (task.status !== 'pending') {
     return {
-      id: task.taskId,
+      id: task.id,
       label: '解析中',
       status: 'running' as const,
-      title: getReadableVideoTitle(task.source.title, task.preview.style, 'task'),
-      detail: activeStage?.detail ?? (isDevMode ? '后台正在推进异步解析链路。' : '系统正在后台分析视频，请稍等。'),
+      title: getReadableVideoTitle(task.source.title, '手势舞', 'task'),
+      detail: isDevMode
+        ? `后台正在推进 ${task.status}，契约进度 ${task.progress}%。`
+        : `系统正在后台分析视频，当前进度 ${task.progress}%。`,
     }
   }
 
   return {
-    id: task.taskId,
+    id: task.id,
     label: '待解析',
     status: 'queued' as const,
-    title: getReadableVideoTitle(task.source.title, task.preview.style, 'task'),
+    title: getReadableVideoTitle(task.source.title, '手势舞', 'task'),
     detail: isDevMode ? '任务已创建，等待解析链路真正开始执行。' : '视频已经入队，系统马上会开始解析。',
   }
 }
@@ -62,22 +68,48 @@ export function HomePage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [recentResults, setRecentResults] = useState(() => getParseResults())
   const [parseTasks, setParseTasks] = useState(() => getParseTasks())
+  const [practiceRecords, setPracticeRecords] = useState(() => getPracticeRecords())
   const latestResult = recentResults[0]
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       setRecentResults(getParseResults())
       setParseTasks(getParseTasks())
+      setPracticeRecords(getPracticeRecords())
     }, 900)
 
     return () => window.clearInterval(timer)
   }, [])
 
   const taskSnapshots = useMemo(() => {
-    const liveTasks = parseTasks.map((task) => taskSnapshot(task, isDevMode))
-    const seeded = seededTasks.map((task) => ({ ...task, detail: isDevMode ? task.devDetail : task.userDetail }))
-    return [...liveTasks, ...seeded].slice(0, 4)
+    return parseTasks.map((task) => taskSnapshot(task, isDevMode)).slice(0, 4)
   }, [isDevMode, parseTasks])
+
+  const practiceSnapshots = useMemo(() => {
+    if (practiceRecords.length === 0) {
+      return practiceHighlights
+    }
+
+    return practiceRecords.slice(0, 3).map((record) => ({
+      id: record.id,
+      title: record.segmentTitle,
+      progress: `已完成 ${record.completionCount} 次 · ${record.lastPlaybackRate}× 跟练`,
+      cue: record.nextSegment?.cue ?? '单段已完成，下一步用连续播放检查衔接。',
+      benefit: `来自「${record.sourceTitle}」的本地练习记录。`,
+    }))
+  }, [practiceRecords])
+
+  function startGuidedDemo(shouldFail = false) {
+    setIsSubmitting(true)
+    const task = createParseTask({
+      inputUrl: shouldFail
+        ? 'https://www.douyin.com/video/demo-fail'
+        : 'https://www.douyin.com/video/beginner-hand-dance-demo',
+      title: shouldFail ? '失败恢复演示' : '小白手势舞·第一支',
+    })
+
+    navigate(`/tasks?task=${task.id}`)
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -95,7 +127,7 @@ export function HomePage() {
 
     setParseTasks(getParseTasks())
     setRecentResults(getParseResults())
-    navigate(`/tasks?task=${task.taskId}`)
+    navigate(`/tasks?task=${task.id}`)
   }
 
   return (
@@ -106,21 +138,28 @@ export function HomePage() {
           title="抖音舞蹈视频 -> AI 解析 -> 跟练工作台"
           description={
             isDevMode
-              ? '首页同时承担产品入口和任务前台：左侧发起视频解析，右侧直接看到最近解析任务，下方接最近练习和价值说明，让人第一次打开就知道这不是普通短视频播放器。'
+              ? 'Step 8 已把首页收束为演示起点：可一键创建契约兼容任务，查看可追踪进度，并沿同一 task ID 走到结果、练习和成长。'
               : '在这里贴入想学的舞蹈视频后，系统会完成解析、展示任务进度，并把结果整理成一个可直接跟练的学习工作台。'
           }
-          tag={isDevMode ? 'Step 2 Home' : undefined}
+          tag={isDevMode ? 'Step 8 Demo Start' : undefined}
           asideTitle="新手使用步骤"
           asideText=""
           asideSteps={[
-            '先贴入一条想学的抖音舞蹈视频链接。',
-            '点击生成解析结果，系统会给出节拍、片段和动作拆解结构。',
-            '进入结果页和后续工作台，开始按片段跟练与复盘。',
+            '贴入视频链接，或一键启动比赛演示样例。',
+            '先查看契约状态和进度，完成后再进入结果页。',
+            '从推荐片段进入慢速跟练，完成后到成长页查看沉淀。',
           ]}
         />
       }
     >
       <div className={styles.layout}>
+        <DemoFlow
+          current="home"
+          taskId={latestResult?.taskId ?? parseTasks[0]?.id}
+          hasResult={Boolean(latestResult)}
+          hasPractice={practiceRecords.length > 0}
+        />
+
         <section className={styles.workbench}>
           <form className={styles.intakeCard} onSubmit={handleSubmit}>
             <div className={styles.cardHead}>
@@ -189,6 +228,14 @@ export function HomePage() {
               >
                 查看最近结果
               </button>
+              <button className={styles.ghostButton} type="button" onClick={() => startGuidedDemo(false)}>
+                一键开始完整演示
+              </button>
+              {isDevMode ? (
+                <button className={styles.ghostButton} type="button" onClick={() => startGuidedDemo(true)}>
+                  演示失败与重试
+                </button>
+              ) : null}
             </div>
           </form>
 
@@ -204,7 +251,12 @@ export function HomePage() {
             </div>
 
             <div className={styles.recentList}>
-              {taskSnapshots.map((task) => (
+              {taskSnapshots.length === 0 ? (
+                <div className={styles.emptyState} role="status">
+                  <strong>还没有真实的演示任务</strong>
+                  <span>点击左侧“一键开始完整演示”，这里将立即出现可追踪的任务，不再使用会断链的静态占位数据。</span>
+                </div>
+              ) : taskSnapshots.map((task) => (
                 <button
                   key={task.id}
                   className={styles.recentItem}
@@ -233,7 +285,7 @@ export function HomePage() {
             <span className={styles.cardKicker}>Recent Practice</span>
             <h3 className={styles.cardTitle}>最近练习</h3>
             <div className={styles.practiceList}>
-              {practiceHighlights.map((practice) => (
+              {practiceSnapshots.map((practice) => (
                 <article key={practice.id} className={styles.practiceItem}>
                   <div>
                     <strong>{practice.title}</strong>

@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { PageFrame } from '../components/layout/PageFrame'
 import { PageHero } from '../components/layout/PageHero'
+import { DemoFlow } from '../features/demo-flow/DemoFlow'
 import { useDevMode } from '../features/dev-mode/useDevMode'
 import { getPracticeRecords } from '../features/progress/store'
 import type { PracticeRecord } from '../features/progress/types'
@@ -66,10 +67,10 @@ export function GrowthPage() {
           title="练习结果摘要"
           description={
             isDevMode
-              ? 'Step 7 用本地 PracticeRecord 把片段完成动作沉淀为可刷新恢复的成长摘要，不改动共享解析契约。'
+              ? 'Step 8 在 Step 7 PracticeRecord 之上收束完整演示链路：首页发现、解析、选段、练习、完成均可连续回读。'
               : '每完成一个片段，这里都会留下结果、鼓励和下一步方向，让每次练习都能继续积累。'
           }
-          tag={isDevMode ? 'Step 7 Recorded' : undefined}
+          tag={isDevMode ? 'Step 8 Closed Loop' : undefined}
           asideTitle={records.length > 0 ? '第一步已经留下来了' : '从完成一个片段开始'}
           asideText={
             latestRecord
@@ -85,6 +86,13 @@ export function GrowthPage() {
       }
     >
       <div className={styles.layout}>
+        <DemoFlow
+          current="growth"
+          taskId={latestRecord?.taskId}
+          hasResult={Boolean(latestRecord)}
+          hasPractice={records.length > 0}
+        />
+
         <section className={styles.metrics} aria-label="练习数据摘要">
           <article className={styles.metricItem}>
             <span>已练视频</span>

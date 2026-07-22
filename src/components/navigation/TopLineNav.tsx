@@ -21,8 +21,9 @@ type TopLineNavProps = {
 }
 
 function normalizePathname(pathname: string) {
-  if (pathname === '/tasks' || pathname === '/results') return '/results'
-  return pathname
+  const pathOnly = pathname.split(/[?#]/, 1)[0]
+  if (pathOnly === '/tasks' || pathOnly === '/results') return '/results'
+  return pathOnly
 }
 
 export function TopLineNav({

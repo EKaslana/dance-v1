@@ -21,16 +21,39 @@
 }
 
 @media (max-width: 720px) {
+  .frame {
+    gap: 12px;
+  }
+
   .hero,
   .content {
-    border-radius: 22px;
+    border-radius: 16px;
+    backdrop-filter: none;
   }
 
   .hero {
-    padding: 22px 18px;
+    padding: 14px;
   }
 
   .content {
-    padding: 18px;
+    padding: 12px;
   }
+}
+
+:global(.h5-preview) .frame {
+  gap: 12px;
+}
+
+:global(.h5-preview) .hero,
+:global(.h5-preview) .content {
+  border-radius: 16px;
+  backdrop-filter: none;
+}
+
+:global(.h5-preview) .hero {
+  padding: 14px;
+}
+
+:global(.h5-preview) .content {
+  padding: 12px;
 }

@@ -3,6 +3,10 @@
   gap: 18px;
 }
 
+.mobileValueNote {
+  display: none;
+}
+
 .cardKicker {
   color: var(--accent-blue);
   font-size: 0.76rem;
@@ -73,7 +77,30 @@
 
 .field {
   display: grid;
+  min-width: 0;
   gap: 8px;
+}
+
+.sourceFieldset {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sourceHelp {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+.sourceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .fieldLabel {
@@ -90,8 +117,76 @@
   color: var(--text-primary);
 }
 
+.fileInput {
+  width: 100%;
+  min-height: 51px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  background: rgba(10, 10, 26, 0.72);
+  color: var(--text-secondary);
+  font: inherit;
+}
+
+.fileInput::file-selector-button {
+  min-height: 37px;
+  margin-right: 10px;
+  padding: 0 12px;
+  border: 1px solid rgba(104, 184, 255, 0.28);
+  border-radius: 10px;
+  background: rgba(104, 184, 255, 0.1);
+  color: var(--text-primary);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.selectedFile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 12px;
+  border: 1px solid rgba(114, 224, 186, 0.25);
+  border-radius: 12px;
+  background: rgba(114, 224, 186, 0.07);
+}
+
+.selectedFile div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.selectedFile strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectedFile span {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.selectedFile button {
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
 .input::placeholder {
   color: rgba(203, 196, 234, 0.54);
+}
+
+.input:focus-visible,
+.fileInput:focus-visible,
+.selectedFile button:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
 }
 
 .helperRow {
@@ -159,6 +254,13 @@
 
 .ghostButton:disabled {
   opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.selectedFile button:disabled,
+.fileInput:disabled,
+.input:disabled {
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
@@ -293,11 +395,199 @@
 }
 
 @media (max-width: 720px) {
+  .layout {
+    gap: 12px;
+  }
+
+  .desktopFlow,
+  .cardText,
+  .helperRow,
+  .valueCard {
+    display: none;
+  }
+
+  .mobileValueNote {
+    display: block;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    line-height: 1.5;
+  }
+
+  .intakeCard,
+  .recentCard,
+  .infoCard {
+    gap: 14px;
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .cardKicker {
+    font-size: 0.66rem;
+    letter-spacing: 0.14em;
+  }
+
+  .cardTitle {
+    font-size: 1.08rem;
+  }
+
   .heroStats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .statPill {
+    min-height: 64px;
+    padding: 10px 8px;
+    border-radius: 12px;
+  }
+
+  .statPill strong {
+    font-size: 1rem;
+  }
+
+  .statPill span {
+    font-size: 0.72rem;
+    line-height: 1.25;
+  }
+
+  .input {
+    min-height: 48px;
+    border-radius: 12px;
+  }
+
+  .sourceGrid {
     grid-template-columns: 1fr;
+  }
+
+  .fileInput {
+    min-height: 48px;
+    border-radius: 12px;
+  }
+
+  .selectedFile {
+    align-items: flex-start;
+  }
+
+  .recentCard .cardHead p,
+  .recentMeta,
+  .practiceItem small {
+    display: none;
+  }
+
+  .recentItem {
+    align-items: stretch;
+    padding: 12px;
+    border-radius: 13px;
+  }
+
+  .recentItem span,
+  .emptyState span {
+    font-size: 0.8rem;
+  }
+
+  .practiceItem {
+    padding: 12px;
+    border-radius: 13px;
   }
 
   .actions {
     flex-direction: column;
   }
+
+  .submitButton,
+  .ghostButton {
+    min-height: 48px;
+    border-radius: 12px;
+  }
+}
+
+:global(.h5-preview) .layout {
+  gap: 12px;
+}
+
+:global(.h5-preview) .desktopFlow,
+:global(.h5-preview) .cardText,
+:global(.h5-preview) .helperRow,
+:global(.h5-preview) .valueCard {
+  display: none;
+}
+
+:global(.h5-preview) .mobileValueNote {
+  display: block;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+:global(.h5-preview) .workbench,
+:global(.h5-preview) .bottomGrid,
+:global(.h5-preview) .sourceGrid {
+  grid-template-columns: 1fr;
+}
+
+:global(.h5-preview) .intakeCard,
+:global(.h5-preview) .recentCard,
+:global(.h5-preview) .infoCard {
+  gap: 14px;
+  padding: 16px;
+  border-radius: 16px;
+}
+
+:global(.h5-preview) .cardKicker {
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+}
+
+:global(.h5-preview) .cardTitle {
+  font-size: 1.08rem;
+}
+
+:global(.h5-preview) .heroStats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+:global(.h5-preview) .statPill {
+  min-height: 64px;
+  padding: 10px 8px;
+  border-radius: 12px;
+}
+
+:global(.h5-preview) .statPill strong {
+  font-size: 1rem;
+}
+
+:global(.h5-preview) .statPill span {
+  font-size: 0.72rem;
+  line-height: 1.25;
+}
+
+:global(.h5-preview) .input,
+:global(.h5-preview) .fileInput {
+  min-height: 48px;
+  border-radius: 12px;
+}
+
+:global(.h5-preview) .recentCard .cardHead p,
+:global(.h5-preview) .recentMeta,
+:global(.h5-preview) .practiceItem small {
+  display: none;
+}
+
+:global(.h5-preview) .recentItem,
+:global(.h5-preview) .practiceItem {
+  padding: 12px;
+  border-radius: 13px;
+}
+
+:global(.h5-preview) .actions {
+  flex-direction: column;
+}
+
+:global(.h5-preview) .submitButton,
+:global(.h5-preview) .ghostButton {
+  min-height: 48px;
+  border-radius: 12px;
 }

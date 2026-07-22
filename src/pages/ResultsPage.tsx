@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { PageFrame } from '../components/layout/PageFrame'
 import { PageHero } from '../components/layout/PageHero'
 import { DemoFlow } from '../features/demo-flow/DemoFlow'
 import { useDevMode } from '../features/dev-mode/useDevMode'
 import { getReadableVideoTitle } from '../features/parse/presentation'
-import { getParseResult } from '../features/parse/store'
-import type { BeatMarker, MotionBreakdown, Segment, ViewAsset } from '../features/parse/types'
+import { getParseErrorMessage, parseService } from '../features/parse/service'
+import { getParseResult, saveParseResult } from '../features/parse/store'
+import type { BeatMarker, MotionBreakdown, ParseResult, Segment, ViewAsset } from '../features/parse/types'
 import { getPracticeRecords } from '../features/progress/store'
 import styles from './ResultsPage.module.css'
 
@@ -111,6 +112,49 @@ function combineBreakdowns(breakdowns: MotionBreakdown[], segment: EditableSegme
   }
 }
 
+function createCorrectedResult(result: ParseResult, segments: EditableSegment[]): ParseResult {
+  const correctedSegments: Segment[] = segments.map((segment) => ({
+    id: segment.id,
+    title: segment.title,
+    startSec: segment.startSec,
+    endSec: segment.endSec,
+    confidence: segment.confidence,
+    energy: segment.energy,
+    focus: segment.focus,
+    cue: segment.cue,
+  }))
+  const correctedBreakdowns: MotionBreakdown[] = segments.map((segment) => {
+    const breakdown = combineBreakdowns(result.breakdowns, segment)
+
+    if (breakdown) {
+      return { ...breakdown, segmentId: segment.id }
+    }
+
+    return {
+      segmentId: segment.id,
+      summary: `${segment.title} 已完成边界修正，等待补充动作拆解。`,
+      coachCue: segment.cue,
+      riskNote: '当前片段由人工修正产生，请在正式练习前复核动作方向与节拍。',
+      steps: [
+        {
+          label: '人工复核',
+          detail: '检查修正后的起止边界、动作方向和落拍，再进入连续练习。',
+        },
+      ],
+    }
+  })
+
+  return {
+    ...result,
+    summary: {
+      ...result.summary,
+      segmentCount: correctedSegments.length,
+    },
+    segments: correctedSegments,
+    breakdowns: correctedBreakdowns,
+  }
+}
+
 function countModeLabel(countMode: CountMode) {
   if (countMode === 'eight-count') return '8拍'
   if (countMode === 'phrases') return '乐句'
@@ -203,9 +247,13 @@ function findFirstSegmentIdAtTime(segments: EditableSegment[], timeSec: number) 
 
 export function ResultsPage() {
   const { isDevMode } = useDevMode()
+  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const taskId = searchParams.get('task')
-  const result = useMemo(() => getParseResult(taskId), [taskId])
+  const cachedResult = useMemo(() => getParseResult(taskId), [taskId])
+  const [result, setResult] = useState<ParseResult | null>(cachedResult)
+  const [isResultLoading, setIsResultLoading] = useState(Boolean(taskId && !cachedResult))
+  const [resultError, setResultError] = useState('')
   const [segments, setSegments] = useState<EditableSegment[]>([])
   const [countMode, setCountMode] = useState<CountMode>('beats')
   const [hoveredBeatId, setHoveredBeatId] = useState<string | null>(null)
@@ -244,6 +292,40 @@ export function ResultsPage() {
   const playbackEnd = playbackWindow?.end ?? 0
 
   useEffect(() => {
+    let isActive = true
+    const localResult = getParseResult(taskId)
+
+    setResult(localResult)
+    setResultError('')
+
+    if (localResult || !taskId) {
+      setIsResultLoading(false)
+      return () => {
+        isActive = false
+      }
+    }
+
+    setIsResultLoading(true)
+    void parseService
+      .getResult(taskId)
+      .then((nextResult) => {
+        if (!isActive) return
+        saveParseResult(nextResult)
+        setResult(nextResult)
+      })
+      .catch((error) => {
+        if (isActive) setResultError(getParseErrorMessage(error))
+      })
+      .finally(() => {
+        if (isActive) setIsResultLoading(false)
+      })
+
+    return () => {
+      isActive = false
+    }
+  }, [taskId])
+
+  useEffect(() => {
     if (!result) {
       setSegments([])
       return
@@ -266,6 +348,10 @@ export function ResultsPage() {
     }
 
     setPlayheadTime(playbackStart)
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return
+    }
+
     const durationSec = Math.max(playbackEnd - playbackStart, 0.2)
     const startedAt = Date.now()
     const timer = window.setInterval(() => {
@@ -282,8 +368,8 @@ export function ResultsPage() {
         hero={
           <PageHero
             eyebrow="Parse Results"
-            title="还没有可展示的解析结果"
-            description="先回到首页输入一个视频链接，生成 ParseResult 后再进入这里查看节拍、片段和动作拆解。"
+            title={isResultLoading ? '正在读取解析结果' : '还没有可展示的解析结果'}
+            description={isResultLoading ? '正在按任务 ID 恢复结果，请稍候。' : '先回到首页输入一个视频链接，生成 ParseResult 后再进入这里查看节拍、片段和动作拆解。'}
             tag={isDevMode ? 'No Result' : undefined}
             asideTitle="先生成，再查看"
             asideText={
@@ -297,13 +383,17 @@ export function ResultsPage() {
         <div className={styles.layout}>
           <DemoFlow current="result" taskId={taskId} hasResult={false} hasPractice={false} />
           <section className={styles.emptyCard}>
-            <h3>{isDevMode ? '结果页已准备好接结构化数据' : '结果页会在这里展示你的解析结果'}</h3>
+            <h3>{isResultLoading ? '正在恢复任务结果' : isDevMode ? '结果页已准备好接结构化数据' : '结果页会在这里展示你的解析结果'}</h3>
             <p>
-              {isDevMode
+              {isResultLoading
+                ? '页面正在通过共享契约的结果接口读取数据。'
+                : resultError
+                  ? resultError
+                  : isDevMode
                 ? '下一步请从首页发起一次视频解析，我们会把输出写入本地持久化并跳回这里。'
                 : '先从首页输入一条视频链接，系统会在这里展示节拍、片段和动作提示。'}
             </p>
-            <Link className={styles.emptyAction} to="/">回首页发起解析</Link>
+            {!isResultLoading ? <Link className={styles.emptyAction} to="/">回首页发起解析</Link> : null}
           </section>
         </div>
       </PageFrame>
@@ -311,10 +401,10 @@ export function ResultsPage() {
   }
 
   const stableResult = result
-  const recommendedSegment = stableResult.segments[0] ?? null
+  const recommendedSegment = segments[0] ?? null
   const displayTitle = isDevMode
     ? stableResult.source.title
-    : getReadableVideoTitle(stableResult.source.title, stableResult.summary.style, 'result')
+    : getReadableVideoTitle(stableResult.source.title, stableResult.summary.style ?? '手势舞', 'result')
   const beatStep = 60 / stableResult.summary.bpm
   const hoveredBeat = hoveredBeatId ? stableResult.beats.find((beat) => beat.id === hoveredBeatId) ?? null : null
   const playheadBeat = findClosestBeat(stableResult.beats, playheadTime)
@@ -327,6 +417,10 @@ export function ResultsPage() {
   const displaySegment = highlightedSegment ?? selectedSegment ?? playheadSegment
   const focusSegment = selectedSegment ?? highlightedSegment ?? playheadSegment
   const tooltipSegment = displayBeat ? findSegmentForTime(segments, displayBeat.timeSec) : null
+  const selectedBeatIndex = Math.max(
+    stableResult.beats.findIndex((beat) => beat.id === displayBeat?.id),
+    0,
+  )
   const currentAsset =
     stableResult.viewAssets[playheadTime > stableResult.summary.durationSec / 2 ? 1 : 0] ??
     stableResult.viewAssets[0]
@@ -341,6 +435,23 @@ export function ResultsPage() {
     setHighlightedSegmentId(segmentId)
   }
 
+  function handleApplyCorrections() {
+    const correctedResult = createCorrectedResult(stableResult, segments)
+    saveParseResult(correctedResult)
+    navigate(`/workspace?task=${encodeURIComponent(correctedResult.taskId)}`)
+  }
+
+  function handleBeatNavigation(index: number) {
+    const beat = stableResult.beats[index]
+
+    if (!beat) {
+      return
+    }
+
+    setHoveredBeatId(beat.id)
+    setPlayheadTime(beat.timeSec)
+  }
+
   function selectSegment(segmentId: string) {
     const target = segments.find((segment) => segment.id === segmentId) ?? null
 
@@ -353,46 +464,6 @@ export function ResultsPage() {
     if (target) {
       setPlayheadTime(target.startSec)
       setToolMessage(`已定位到 ${target.title} 开头；继续点第二个片段即可准备合并。`)
-    }
-  }
-
-  function setSegmentChecked(segmentId: string, checked: boolean) {
-    const target = segments.find((segment) => segment.id === segmentId) ?? null
-
-    setSelectedSegmentIds((current) => {
-      if (!checked) {
-        return current.filter((id) => id !== segmentId)
-      }
-
-      if (current.includes(segmentId)) {
-        return current
-      }
-
-      if (current.length === 0) {
-        return [segmentId]
-      }
-
-      if (current.length === 1) {
-        return [...current, segmentId]
-      }
-
-      return [current[0], segmentId]
-    })
-
-    if (checked && target) {
-      setHighlightedSegmentId(segmentId)
-      setPlayheadTime(target.startSec)
-
-      setToolMessage(
-        selectedSegmentIds.length === 0
-          ? `已勾选 ${target.title}，当前会从它的开头开始循环。`
-          : `已把 ${target.title} 加入修正队列；右侧可继续合并或微调。`,
-      )
-      return
-    }
-
-    if (!checked && target) {
-      setToolMessage(`已取消勾选 ${target.title}。`)
     }
   }
 
@@ -536,7 +607,7 @@ export function ResultsPage() {
   }
 
   function handleSplitSegment() {
-    const target = focusSegment
+    const target = selectedSegment
 
     if (!target) {
       setToolMessage('先选中一个片段，再决定从当前游标处拆分。')
@@ -596,6 +667,11 @@ export function ResultsPage() {
   }
 
   function handleSnapToBeat() {
+    if (!selectedSegment) {
+      setToolMessage('先选中一个主修片段，再把边界吸附到最近拍点。')
+      return
+    }
+
     setSegments((current) => {
       if (current.length < 2) {
         return current
@@ -645,32 +721,35 @@ export function ResultsPage() {
           }
           tag={isDevMode ? 'Schema Locked' : undefined}
           asideTitle={displayTitle}
-          asideText={`来自 ${stableResult.source.inputUrl}，当前展示 ${segments.length} 个学习片段与 ${stableResult.summary.beatCount} 个拍点。`}
+          asideText={`${stableResult.source.inputUrl ? `来自 ${stableResult.source.inputUrl}` : '来自本地上传视频'}，当前展示 ${segments.length} 个学习片段与 ${stableResult.summary.beatCount} 个拍点。`}
         />
       }
     >
       <div className={styles.layout}>
-        <DemoFlow
-          current="result"
-          taskId={stableResult.taskId}
-          hasResult
-          hasPractice={getPracticeRecords().some((record) => record.taskId === stableResult.taskId)}
-        />
+        <div className={styles.desktopFlow}>
+          <DemoFlow
+            current="result"
+            taskId={stableResult.taskId}
+            hasResult
+            hasPractice={getPracticeRecords().some((record) => record.taskId === stableResult.taskId)}
+          />
+        </div>
 
         <section className={styles.practiceHandoff} aria-labelledby="practice-handoff-title">
           <div>
             <span className={styles.panelKicker}>Start Here</span>
             <h2 id="practice-handoff-title">小白先练{recommendedSegment ? `「${recommendedSegment.title}」` : '第一段'}</h2>
-            <p>
+            <p className={styles.handoffCue}>
               {recommendedSegment
                 ? `${recommendedSegment.cue} 建议先用 0.75× 慢速和背面跟练视角，练稳后再串联下一段。`
                 : '当前结果没有可练片段，可以回首页换一条演示视频。'}
             </p>
+            <p className={styles.mobileHandoffCue}>先慢速看示范，再完成一段。</p>
           </div>
           {recommendedSegment ? (
-            <Link className={styles.practiceHandoffAction} to={`/workspace?task=${encodeURIComponent(stableResult.taskId)}`}>
-              进入练习工作台
-            </Link>
+            <button className={styles.practiceHandoffAction} type="button" onClick={handleApplyCorrections}>
+              应用当前片段并进入练习
+            </button>
           ) : (
             <Link className={styles.practiceHandoffAction} to="/">重新选择视频</Link>
           )}
@@ -686,7 +765,7 @@ export function ResultsPage() {
               </p>
 
               <div className={styles.metaRow}>
-                <span>{stableResult.summary.style}</span>
+                <span>{stableResult.summary.style ?? '舞蹈风格待识别'}</span>
                 <span>{stableResult.summary.bpm} BPM</span>
                 <span>{formatSeconds(stableResult.summary.durationSec)}</span>
                 <span>平均置信度 {Math.round(stableResult.summary.confidenceAverage * 100)}%</span>
@@ -850,9 +929,8 @@ export function ResultsPage() {
                 const isHovered = hoveredBeatId === beat.id
 
                 return (
-                  <button
+                  <span
                     key={beat.id}
-                    type="button"
                     className={`${styles.beatMark} ${
                       beat.emphasis === 'phrase'
                         ? styles.beatPhrase
@@ -864,11 +942,9 @@ export function ResultsPage() {
                     }`}
                     style={{ left: `${(beat.timeSec / stableResult.summary.durationSec) * 100}%` }}
                     title={`${formatSeconds(beat.timeSec)} · ${emphasisLabel(beat.emphasis)}`}
-                    aria-label={`${formatSeconds(beat.timeSec)}，${emphasisLabel(beat.emphasis)}`}
                     onMouseEnter={() => setHoveredBeatId(beat.id)}
                     onMouseLeave={() => setHoveredBeatId(null)}
-                    onFocus={() => setHoveredBeatId(beat.id)}
-                    onBlur={() => setHoveredBeatId(null)}
+                    aria-hidden="true"
                   />
                 )
               })}
@@ -885,6 +961,23 @@ export function ResultsPage() {
                 </div>
               ) : null}
             </div>
+
+            {stableResult.beats.length > 0 ? (
+              <label className={styles.beatNavigator}>
+                <span>键盘节拍游标</span>
+                <input
+                  type="range"
+                  min="0"
+                  max={Math.max(stableResult.beats.length - 1, 0)}
+                  step="1"
+                  value={selectedBeatIndex}
+                  onChange={(event) => handleBeatNavigation(Number(event.target.value))}
+                />
+                <output>
+                  {displayBeat ? `${formatSeconds(displayBeat.timeSec)} · ${emphasisLabel(displayBeat.emphasis)}` : '暂无拍点'}
+                </output>
+              </label>
+            ) : null}
 
             <div className={styles.trackFooter}>
               <span>游标会循环扫过全段，帮助你理解动作该落在什么拍点和哪一段。</span>
@@ -907,37 +1000,29 @@ export function ResultsPage() {
 
             <div className={styles.segmentRail}>
               {segments.map((segment) => (
-                <article
+                <button
                   key={segment.id}
-                  role="button"
+                  type="button"
                   aria-pressed={selectedSegmentIds.includes(segment.id)}
                   className={`${styles.segmentBlock} ${styles[`segment${segment.energy}`]} ${
                     displaySegment?.id === segment.id ? styles.segmentBlockActive : ''
                   } ${selectedSegmentIds.includes(segment.id) ? styles.segmentBlockSelected : ''}`}
-                  tabIndex={0}
                   onClick={() => selectSegment(segment.id)}
                   onMouseEnter={() => setHoveredSegment(segment.id)}
                   onMouseLeave={() => setHoveredSegment(null)}
                   onFocus={() => setHoveredSegment(segment.id)}
                   onBlur={() => setHoveredSegment(null)}
-                  onKeyDown={(event) => handleSegmentKeyDown(event, segment.id)}
                 >
-                  <button
-                    type="button"
+                  <span
                     className={`${styles.segmentCheck} ${
                       selectedSegmentIds.includes(segment.id) ? styles.segmentCheckActive : ''
                     }`}
-                    aria-label={`${selectedSegmentIds.includes(segment.id) ? '取消勾选' : '勾选'} ${segment.title}`}
-                    aria-pressed={selectedSegmentIds.includes(segment.id)}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      setSegmentChecked(segment.id, !selectedSegmentIds.includes(segment.id))
-                    }}
+                    aria-hidden="true"
                   >
                     <span className={styles.segmentCheckBox} aria-hidden="true">
                       {selectedSegmentIds.includes(segment.id) ? '✓' : ''}
                     </span>
-                  </button>
+                  </span>
                   <div className={styles.segmentRowMain}>
                     <strong>{segment.title}</strong>
                     <span className={styles.segmentRowRange}>
@@ -945,7 +1030,7 @@ export function ResultsPage() {
                     </span>
                   </div>
                   <small>{countLabelForSegment(segment, stableResult.beats, countMode)}</small>
-                </article>
+                </button>
               ))}
             </div>
           </section>
@@ -1033,6 +1118,7 @@ export function ResultsPage() {
                             min="0"
                             max={selectedSegment.endSec - 0.8}
                             value={selectedSegment.startSec.toFixed(1)}
+                            aria-label={`${selectedSegment.title} 开始边界（秒）`}
                             onChange={(event) => handleBoundaryInput('start', event.target.value)}
                           />
                         </div>
@@ -1074,6 +1160,7 @@ export function ResultsPage() {
                             min={selectedSegment.startSec + 0.8}
                             max={stableResult.summary.durationSec}
                             value={selectedSegment.endSec.toFixed(1)}
+                            aria-label={`${selectedSegment.title} 结束边界（秒）`}
                             onChange={(event) => handleBoundaryInput('end', event.target.value)}
                           />
                         </div>
@@ -1108,7 +1195,7 @@ export function ResultsPage() {
                 </div>
               ) : null}
 
-              <div className={styles.toolStatus}>
+              <div className={styles.toolStatus} role="status" aria-live="polite">
                 <strong>当前修正状态</strong>
                 <p>{toolMessage}</p>
               </div>
@@ -1117,13 +1204,18 @@ export function ResultsPage() {
                 <div className={`${styles.toolGroup} ${styles.toolGroupPanel}`}>
                   <span className={styles.toolLabel}>片段修正</span>
                   <div className={styles.actionGrid}>
-                    <button type="button" className={styles.actionButton} onClick={handleSplitSegment}>
+                    <button type="button" className={styles.actionButton} onClick={handleSplitSegment} disabled={!selectedSegment}>
                       拆分当前片段
                     </button>
-                    <button type="button" className={styles.actionButton} onClick={handleMergeSegments}>
+                    <button
+                      type="button"
+                      className={styles.actionButton}
+                      onClick={handleMergeSegments}
+                      disabled={!canMergeSegments(segments, selectedSegmentIds)}
+                    >
                       合并已选片段
                     </button>
-                    <button type="button" className={styles.actionButton} onClick={handleSnapToBeat}>
+                    <button type="button" className={styles.actionButton} onClick={handleSnapToBeat} disabled={!selectedSegment}>
                       吸附到最近拍点
                     </button>
                     <button type="button" className={styles.actionButtonGhost} onClick={handleResetCorrections}>

@@ -64,7 +64,27 @@
 }
 
 @media (max-width: 720px) {
+  .layout {
+    gap: 12px;
+  }
+
+  .desktopFlow {
+    display: none;
+  }
+
   .emptyState {
     padding: 28px 22px;
   }
+}
+
+:global(.h5-preview) .layout {
+  gap: 12px;
+}
+
+:global(.h5-preview) .desktopFlow {
+  display: none;
+}
+
+:global(.h5-preview) .emptyState {
+  padding: 28px 22px;
 }

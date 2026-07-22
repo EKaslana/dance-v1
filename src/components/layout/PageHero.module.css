@@ -104,3 +104,82 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 720px) {
+  .hero {
+    gap: 10px;
+  }
+
+  .copy {
+    gap: 6px;
+  }
+
+  .eyebrow {
+    font-size: 0.64rem;
+    letter-spacing: 0.16em;
+  }
+
+  .title {
+    font-size: 1.42rem;
+    line-height: 1.1;
+  }
+
+  .description,
+  .tag,
+  .stepText,
+  .asideText,
+  .aside {
+    display: none;
+  }
+
+  .asideTitle {
+    font-size: 0.92rem;
+  }
+
+  .stepList {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+  }
+
+  .stepList::-webkit-scrollbar {
+    display: none;
+  }
+
+  .stepItem {
+    display: block;
+  }
+
+  .stepIndex {
+    width: 26px;
+    height: 26px;
+    font-size: 0.78rem;
+  }
+}
+
+:global(.h5-preview) .hero {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+:global(.h5-preview) .copy {
+  gap: 6px;
+}
+
+:global(.h5-preview) .eyebrow {
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+}
+
+:global(.h5-preview) .title {
+  font-size: 1.42rem;
+  line-height: 1.1;
+}
+
+:global(.h5-preview) .description,
+:global(.h5-preview) .tag,
+:global(.h5-preview) .stepText,
+:global(.h5-preview) .asideText,
+:global(.h5-preview) .aside {
+  display: none;
+}

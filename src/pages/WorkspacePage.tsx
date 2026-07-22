@@ -1,10 +1,12 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PageFrame } from '../components/layout/PageFrame'
 import { PageHero } from '../components/layout/PageHero'
 import { DemoFlow } from '../features/demo-flow/DemoFlow'
 import { useDevMode } from '../features/dev-mode/useDevMode'
-import { getParseResult } from '../features/parse/store'
+import { parseService } from '../features/parse/service'
+import { getParseResult, saveParseResult } from '../features/parse/store'
+import type { ParseResult } from '../features/parse/types'
 import { demoPracticeResult } from '../features/practice/demoResult'
 import { PracticeWorkspace } from '../features/practice/PracticeWorkspace'
 import { getPracticeRecords } from '../features/progress/store'
@@ -14,14 +16,52 @@ export function WorkspacePage() {
   const { isDevMode } = useDevMode()
   const [searchParams] = useSearchParams()
   const taskId = searchParams.get('task')
-  const savedResult = useMemo(() => getParseResult(taskId), [taskId])
+  const cachedResult = useMemo(() => getParseResult(taskId), [taskId])
+  const [savedResult, setSavedResult] = useState<ParseResult | null>(cachedResult)
+  const [isResultLoading, setIsResultLoading] = useState(Boolean(taskId && !cachedResult))
   const result = savedResult ?? demoPracticeResult
   const isDemo = !savedResult && !taskId
-  const hasMissingTask = Boolean(taskId && !savedResult)
-  const hasPractice = useMemo(
+  const hasMissingTask = Boolean(taskId && !savedResult && !isResultLoading)
+  const [hasPractice, setHasPractice] = useState(
     () => getPracticeRecords().some((record) => record.taskId === result.taskId),
-    [result.taskId],
   )
+
+  useEffect(() => {
+    setHasPractice(getPracticeRecords().some((record) => record.taskId === result.taskId))
+  }, [result.taskId])
+
+  useEffect(() => {
+    let isActive = true
+    const localResult = getParseResult(taskId)
+
+    setSavedResult(localResult)
+
+    if (localResult || !taskId) {
+      setIsResultLoading(false)
+      return () => {
+        isActive = false
+      }
+    }
+
+    setIsResultLoading(true)
+    void parseService
+      .getResult(taskId)
+      .then((nextResult) => {
+        if (!isActive) return
+        saveParseResult(nextResult)
+        setSavedResult(nextResult)
+      })
+      .catch(() => {
+        if (isActive) setSavedResult(null)
+      })
+      .finally(() => {
+        if (isActive) setIsResultLoading(false)
+      })
+
+    return () => {
+      isActive = false
+    }
+  }, [taskId])
 
   return (
     <PageFrame
@@ -42,14 +82,22 @@ export function WorkspacePage() {
       }
     >
       <div className={styles.layout}>
-        <DemoFlow
-          current="practice"
-          taskId={savedResult?.taskId ?? taskId}
-          hasResult={Boolean(savedResult) || isDemo}
-          hasPractice={hasPractice}
-        />
+        <div className={styles.desktopFlow}>
+          <DemoFlow
+            current="practice"
+            taskId={savedResult?.taskId ?? taskId}
+            hasResult={Boolean(savedResult) || isDemo}
+            hasPractice={hasPractice}
+          />
+        </div>
 
-        {hasMissingTask ? (
+        {isResultLoading ? (
+          <section className={styles.emptyState} role="status">
+            <span>正在恢复结果</span>
+            <h2>正在按任务 ID 读取练习数据</h2>
+            <p>结果返回后会自动打开对应的片段、视角和动作拆解。</p>
+          </section>
+        ) : hasMissingTask ? (
           <section className={styles.emptyState} role="status">
             <span>找不到对应结果</span>
             <h2>这条任务暂时不能进入练习工作台</h2>
@@ -60,7 +108,11 @@ export function WorkspacePage() {
             </div>
           </section>
         ) : (
-          <PracticeWorkspace result={result} isDemo={isDemo} />
+          <PracticeWorkspace
+            result={result}
+            isDemo={isDemo}
+            onPracticeComplete={() => setHasPractice(true)}
+          />
         )}
       </div>
     </PageFrame>

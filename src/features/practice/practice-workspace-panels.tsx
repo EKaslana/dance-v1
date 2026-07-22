@@ -114,6 +114,7 @@ type VideoSlotProps = {
   tone: 'pink' | 'blue'
   isPlaying: boolean
   isComparisonActive: boolean
+  isMobileActive: boolean
   progressPercent: number
   currentTimeSec: number
   onViewChange: (slot: 'A' | 'B', viewId: string) => void
@@ -129,6 +130,7 @@ export function VideoSlot({
   tone,
   isPlaying,
   isComparisonActive,
+  isMobileActive,
   progressPercent,
   currentTimeSec,
   onViewChange,
@@ -141,6 +143,7 @@ export function VideoSlot({
       className={`${styles.panel} ${styles.videoPanel}`}
       data-tone={tone}
       data-comparison-active={isComparisonActive}
+      data-mobile-active={isMobileActive}
       aria-labelledby={`video-${tone}-title`}
     >
       <header className={styles.panelHeader}>
@@ -202,6 +205,7 @@ type BreakdownPanelProps = {
 
 export function BreakdownPanel({ segment, breakdown, guideView }: BreakdownPanelProps) {
   const guide = getDirectionGuide(guideView)
+  const steps = breakdown?.steps ?? []
 
   return (
     <aside className={`${styles.panel} ${styles.breakdownPanel}`} aria-labelledby="breakdown-title">
@@ -213,32 +217,62 @@ export function BreakdownPanel({ segment, breakdown, guideView }: BreakdownPanel
         <span className={styles.confidence}>{Math.round(segment.confidence * 100)}%</span>
       </header>
 
-      <div className={styles.handHint} aria-label="左右手和方向提示">
-        <div><span>左手</span><strong>{guide.leftHand}</strong></div>
-        <div><span>右手</span><strong>{guide.rightHand}</strong></div>
-        <div><span>当前方向</span><strong>{guide.direction}</strong></div>
-      </div>
-      <p className={styles.breakdownSummary}>{breakdown?.summary ?? segment.cue}</p>
-
-      <ol className={styles.stepList}>
-        {(breakdown?.steps ?? []).map((step, index) => (
-          <li key={`${step.label}-${index}`}>
-            <span>{index + 1}</span>
-            <div>
+      <div className={styles.mobileBreakdown}>
+        <p className={styles.breakdownSummary}>{breakdown?.summary ?? segment.cue}</p>
+        <ol className={styles.mobileStepList}>
+          {steps.slice(0, 3).map((step, index) => (
+            <li key={`mobile-${step.label}-${index}`}>
+              <span>{index + 1}</span>
               <strong>{step.label}</strong>
-              <p>{step.detail}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-
-      <div className={styles.coachCue}>
-        <span>教练口令</span>
-        <strong>{breakdown?.coachCue ?? segment.cue}</strong>
+            </li>
+          ))}
+        </ol>
+        <div className={styles.coachCue}>
+          <span>口令</span>
+          <strong>{breakdown?.coachCue ?? segment.cue}</strong>
+        </div>
+        <details className={styles.detailToggle}>
+          <summary>展开详情</summary>
+          <div className={styles.handHint} aria-label="左右手和方向提示">
+            <div><span>左手</span><strong>{guide.leftHand}</strong></div>
+            <div><span>右手</span><strong>{guide.rightHand}</strong></div>
+            <div><span>方向</span><strong>{guide.direction}</strong></div>
+          </div>
+          <div className={styles.riskNote}>
+            <span aria-hidden="true">!</span>
+            <p><strong>常见错误</strong>{breakdown?.riskNote ?? '第一遍先跟路线，不要追求速度。'}</p>
+          </div>
+        </details>
       </div>
-      <div className={styles.riskNote}>
-        <span aria-hidden="true">!</span>
-        <p><strong>常见错误</strong>{breakdown?.riskNote ?? '第一遍先跟路线，不要追求速度。'}</p>
+
+      <div className={styles.desktopBreakdown}>
+        <div className={styles.handHint} aria-label="左右手和方向提示">
+          <div><span>左手</span><strong>{guide.leftHand}</strong></div>
+          <div><span>右手</span><strong>{guide.rightHand}</strong></div>
+          <div><span>当前方向</span><strong>{guide.direction}</strong></div>
+        </div>
+        <p className={styles.breakdownSummary}>{breakdown?.summary ?? segment.cue}</p>
+
+        <ol className={styles.stepList}>
+          {steps.map((step, index) => (
+            <li key={`${step.label}-${index}`}>
+              <span>{index + 1}</span>
+              <div>
+                <strong>{step.label}</strong>
+                <p>{step.detail}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        <div className={styles.coachCue}>
+          <span>教练口令</span>
+          <strong>{breakdown?.coachCue ?? segment.cue}</strong>
+        </div>
+        <div className={styles.riskNote}>
+          <span aria-hidden="true">!</span>
+          <p><strong>常见错误</strong>{breakdown?.riskNote ?? '第一遍先跟路线，不要追求速度。'}</p>
+        </div>
       </div>
     </aside>
   )
@@ -251,6 +285,8 @@ type ControlBarProps = {
   playMode: PlaybackMode
   progressPercent: number
   currentTimeSec: number
+  canComplete: boolean
+  completionRecorded: boolean
   onTogglePlayback: () => void
   onRestart: () => void
   onCompleteSegment: () => void
@@ -271,6 +307,8 @@ export function ControlBar({
   playMode,
   progressPercent,
   currentTimeSec,
+  canComplete,
+  completionRecorded,
   onTogglePlayback,
   onRestart,
   onCompleteSegment,
@@ -288,8 +326,14 @@ export function ControlBar({
           {isPlaying ? '暂停' : '播放'}
         </button>
         <button type="button" className={styles.restartControl} onClick={onRestart} aria-label="从片段开头重新播放">↺</button>
-        <button type="button" className={styles.completeControl} onClick={onCompleteSegment}>
-          完成本段
+        <button
+          type="button"
+          className={styles.completeControl}
+          onClick={onCompleteSegment}
+          disabled={!canComplete}
+          title={!canComplete && !completionRecorded ? '至少练到本段 80% 后再记录完成' : undefined}
+        >
+          {completionRecorded ? '已完成' : '完成本段'}
         </button>
       </div>
       <div className={styles.progressWrap}>

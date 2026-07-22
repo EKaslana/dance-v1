@@ -1,5 +1,6 @@
 import type {
   BeatMarker,
+  CreateParseTaskInput,
   MotionBreakdown,
   ParsePipelineStage,
   ParseTask,
@@ -8,6 +9,7 @@ import type {
   Segment,
   ViewAsset,
 } from './types'
+import { asRecord, isParseResult, isParseTask } from './validation'
 
 const RESULT_STORAGE_KEY = 'dance-parse-results-v1'
 const TASK_STORAGE_KEY = 'dance-parse-tasks-v1'
@@ -33,59 +35,61 @@ const PROCESSING_STATUSES: Exclude<ParseTaskStatus, 'pending' | 'completed' | 'f
   'breakdown_generating',
 ]
 
-const TASK_STATUS_VALUES: ParseTaskStatus[] = [
-  'pending',
-  ...PROCESSING_STATUSES,
-  'completed',
-  'failed',
-]
-
-type CreateParseInput = {
-  inputUrl: string
-  title?: string
-}
-
 type StoredParseTask = {
   task: ParseTask
   result: ParseResult
   shouldFail: boolean
 }
 
-function getStorage() {
+function getStorage(): Storage | null {
   if (typeof window === 'undefined') {
     return null
   }
 
-  return window.localStorage
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+function readStorageValue(key: string) {
+  try {
+    return getStorage()?.getItem(key) ?? null
+  } catch {
+    return null
+  }
+}
+
+function writeStorageValue(key: string, value: string) {
+  try {
+    const storage = getStorage()
+    if (!storage) return false
+    storage.setItem(key, value)
+    return true
+  } catch {
+    return false
+  }
 }
 
 function readAll(): ParseResult[] {
-  const storage = getStorage()
-  const raw = storage?.getItem(RESULT_STORAGE_KEY)
+  const raw = readStorageValue(RESULT_STORAGE_KEY)
 
   if (!raw) {
     return []
   }
 
   try {
-    return JSON.parse(raw) as ParseResult[]
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter(isParseResult) : []
   } catch {
     return []
   }
 }
 
 function writeAll(results: ParseResult[]) {
-  const storage = getStorage()
-  storage?.setItem(RESULT_STORAGE_KEY, JSON.stringify(results))
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
-}
-
-function isParseResult(value: unknown): value is ParseResult {
-  const candidate = asRecord(value)
-  return Boolean(candidate && typeof candidate.taskId === 'string' && candidate.status === 'completed')
+  const validResults = results.filter(isParseResult)
+  return writeStorageValue(RESULT_STORAGE_KEY, JSON.stringify(validResults))
 }
 
 function normalizeStoredTask(value: unknown): StoredParseTask | null {
@@ -99,12 +103,12 @@ function normalizeStoredTask(value: unknown): StoredParseTask | null {
 
   if (
     wrappedTask &&
-    typeof wrappedTask.id === 'string' &&
-    TASK_STATUS_VALUES.includes(wrappedTask.status as ParseTaskStatus) &&
-    isParseResult(candidate.result)
+    isParseTask(wrappedTask) &&
+    isParseResult(candidate.result) &&
+    candidate.result.taskId === wrappedTask.id
   ) {
     return {
-      task: wrappedTask as ParseTask,
+      task: wrappedTask,
       result: candidate.result,
       shouldFail: candidate.shouldFail === true,
     }
@@ -144,36 +148,45 @@ function normalizeStoredTask(value: unknown): StoredParseTask | null {
   const createdAt = typeof candidate.createdAt === 'string' ? candidate.createdAt : legacyResult.source.submittedAt
   const updatedAt = typeof candidate.updatedAt === 'string' ? candidate.updatedAt : createdAt
   const completedAt = typeof candidate.completedAt === 'string' ? candidate.completedAt : undefined
-  const errorMessage = typeof candidate.errorMessage === 'string' ? candidate.errorMessage : undefined
+  const errorMessage =
+    typeof candidate.errorMessage === 'string'
+      ? candidate.errorMessage
+      : status === 'failed'
+        ? '历史任务失败，未提供详细原因。'
+        : undefined
+  const legacyTask: ParseTask = {
+    id: candidate.taskId,
+    source: {
+      title: typeof legacySource.title === 'string' ? legacySource.title : legacyResult.source.title,
+      inputUrl: typeof legacySource.inputUrl === 'string' ? legacySource.inputUrl : legacyResult.source.inputUrl,
+    },
+    status,
+    progress:
+      status === 'completed'
+        ? 100
+        : status === 'failed'
+          ? Math.min(Math.round((completedStageCount / TASK_STAGE_BLUEPRINT.length) * 100), 99)
+          : Math.min(Math.round((completedStageCount / TASK_STAGE_BLUEPRINT.length) * 100), 95),
+    createdAt,
+    updatedAt,
+    completedAt,
+    errorMessage,
+    resultAvailable: status === 'completed',
+  }
+
+  if (!isParseTask(legacyTask) || legacyResult.taskId !== legacyTask.id) {
+    return null
+  }
 
   return {
-    task: {
-      id: candidate.taskId,
-      source: {
-        title: typeof legacySource.title === 'string' ? legacySource.title : legacyResult.source.title,
-        inputUrl: typeof legacySource.inputUrl === 'string' ? legacySource.inputUrl : legacyResult.source.inputUrl,
-      },
-      status,
-      progress:
-        status === 'completed'
-          ? 100
-          : status === 'failed'
-            ? Math.min(Math.round((completedStageCount / TASK_STAGE_BLUEPRINT.length) * 100), 99)
-            : Math.min(Math.round((completedStageCount / TASK_STAGE_BLUEPRINT.length) * 100), 95),
-      createdAt,
-      updatedAt,
-      completedAt,
-      errorMessage,
-      resultAvailable: status === 'completed',
-    },
+    task: legacyTask,
     result: legacyResult,
     shouldFail: candidate.shouldFail === true,
   }
 }
 
 function readTaskRecords(): StoredParseTask[] {
-  const storage = getStorage()
-  const raw = storage?.getItem(TASK_STORAGE_KEY)
+  const raw = readStorageValue(TASK_STORAGE_KEY)
 
   if (!raw) {
     return []
@@ -190,8 +203,13 @@ function readTaskRecords(): StoredParseTask[] {
 }
 
 function writeTaskRecords(tasks: StoredParseTask[]) {
-  const storage = getStorage()
-  storage?.setItem(TASK_STORAGE_KEY, JSON.stringify(tasks))
+  const validTasks = tasks.filter(
+    (record) =>
+      isParseTask(record.task) &&
+      isParseResult(record.result) &&
+      record.result.taskId === record.task.id,
+  )
+  return writeStorageValue(TASK_STORAGE_KEY, JSON.stringify(validTasks))
 }
 
 function createSeed(input: string) {
@@ -222,6 +240,49 @@ function deriveTitle(inputUrl: string) {
   } catch {
     return inputUrl.slice(0, 24) || '未命名舞蹈片段'
   }
+}
+
+type NormalizedCreateInput = {
+  title: string
+  seedSource: string
+  inputUrl?: string
+  originalFilename?: string
+}
+
+function normalizeCreateInput(input: CreateParseTaskInput): NormalizedCreateInput {
+  const inputUrl = 'inputUrl' in input ? input.inputUrl?.trim() : undefined
+  const file = 'file' in input ? input.file : undefined
+
+  if (Boolean(inputUrl) === Boolean(file)) {
+    throw new Error('创建解析任务时必须且只能提供 file 或 inputUrl。')
+  }
+
+  if (file) {
+    const originalFilename = file.name || 'uploaded-video'
+    const fallbackTitle = originalFilename.replace(/\.[a-z0-9]+$/i, '').trim() || '未命名上传视频'
+    const title = input.title?.trim() || fallbackTitle
+    return {
+      title,
+      originalFilename,
+      seedSource: `file:${originalFilename}:${file.size}:${file.lastModified}:${file.type}`,
+    }
+  }
+
+  const normalizedUrl = inputUrl as string
+  const title = input.title?.trim() || deriveTitle(normalizedUrl)
+  return {
+    title,
+    inputUrl: normalizedUrl,
+    seedSource: `url:${normalizedUrl}`,
+  }
+}
+
+function createTaskId(seed: number) {
+  const randomPart = globalThis.crypto?.randomUUID
+    ? globalThis.crypto.randomUUID().slice(0, 8)
+    : Math.random().toString(36).slice(2, 10)
+
+  return `task-${Date.now().toString(36)}-${seed.toString(36).slice(0, 4)}-${randomPart}`
 }
 
 function buildSegments(seed: number, durationSec: number): Segment[] {
@@ -470,13 +531,11 @@ function syncTasks(): ParseTask[] {
 }
 
 function buildParseResult({
-  inputUrl,
-  title,
+  input,
   taskId,
   timestamp,
-}: CreateParseInput & { taskId: string; timestamp: string }): ParseResult {
-  const normalizedTitle = title?.trim() || deriveTitle(inputUrl)
-  const seed = createSeed(`${inputUrl}:${normalizedTitle}`)
+}: { input: NormalizedCreateInput; taskId: string; timestamp: string }): ParseResult {
+  const seed = createSeed(`${input.seedSource}:${input.title}`)
   const durationSec = 24 + Math.floor(randomFromSeed(seed, 4) * 24)
   const bpm = 96 + Math.floor(randomFromSeed(seed, 5) * 44)
   const styleOptions = ['Urban Choreo', 'Jazz Funk', 'K-pop Cover', 'Girl Style']
@@ -484,7 +543,7 @@ function buildParseResult({
   const segments = buildSegments(seed, durationSec)
   const beats = buildBeats(seed, durationSec, bpm)
   const breakdowns = buildBreakdowns(segments)
-  const viewAssets = buildViewAssets(normalizedTitle)
+  const viewAssets = buildViewAssets(input.title)
   const confidenceAverage =
     segments.reduce((sum, segment) => sum + segment.confidence, 0) / segments.length
   const focusAreas = Array.from(new Set(segments.flatMap((segment) => segment.focus))).slice(0, 4)
@@ -493,8 +552,8 @@ function buildParseResult({
     taskId,
     status: 'completed',
     source: {
-      inputUrl,
-      title: normalizedTitle,
+      ...(input.inputUrl ? { inputUrl: input.inputUrl } : {}),
+      title: input.title,
       submittedAt: timestamp,
     },
     summary: {
@@ -522,35 +581,40 @@ function buildParseResult({
   }
 }
 
-export function createParseResult({ inputUrl, title }: CreateParseInput): ParseResult {
+export function createParseResult(input: CreateParseTaskInput): ParseResult {
   const timestamp = new Date().toISOString()
-  const seed = createSeed(`${inputUrl}:${title?.trim() || deriveTitle(inputUrl)}`)
-  const taskId = `task-${Date.now().toString(36)}-${seed.toString(36).slice(0, 4)}`
+  const normalizedInput = normalizeCreateInput(input)
+  const seed = createSeed(`${normalizedInput.seedSource}:${normalizedInput.title}`)
+  const taskId = createTaskId(seed)
 
   return buildParseResult({
-    inputUrl,
-    title,
+    input: normalizedInput,
     taskId,
     timestamp,
   })
 }
 
-export function createParseTask({ inputUrl, title }: CreateParseInput): ParseTask {
+function createMockParseTask(
+  input: CreateParseTaskInput,
+  shouldFail: boolean,
+): ParseTask {
   const timestamp = new Date().toISOString()
-  const normalizedTitle = title?.trim() || deriveTitle(inputUrl)
-  const seed = createSeed(`${inputUrl}:${normalizedTitle}`)
-  const taskId = `task-${Date.now().toString(36)}-${seed.toString(36).slice(0, 4)}`
+  const normalizedInput = normalizeCreateInput(input)
+  const seed = createSeed(`${normalizedInput.seedSource}:${normalizedInput.title}`)
+  const taskId = createTaskId(seed)
   const result = buildParseResult({
-    inputUrl,
-    title: normalizedTitle,
+    input: normalizedInput,
     taskId,
     timestamp,
   })
   const task: ParseTask = {
     id: taskId,
     source: {
-      title: normalizedTitle,
-      inputUrl,
+      title: normalizedInput.title,
+      ...(normalizedInput.inputUrl ? { inputUrl: normalizedInput.inputUrl } : {}),
+      ...(normalizedInput.originalFilename
+        ? { originalFilename: normalizedInput.originalFilename }
+        : {}),
     },
     status: 'pending',
     progress: 0,
@@ -561,7 +625,7 @@ export function createParseTask({ inputUrl, title }: CreateParseInput): ParseTas
   const record: StoredParseTask = {
     task,
     result,
-    shouldFail: /fail|失败/i.test(`${inputUrl} ${normalizedTitle}`),
+    shouldFail,
   }
 
   const existing = readTaskRecords().filter((item) => item.task.id !== task.id)
@@ -569,7 +633,19 @@ export function createParseTask({ inputUrl, title }: CreateParseInput): ParseTas
   return task
 }
 
+export function createParseTask(input: CreateParseTaskInput): ParseTask {
+  const normalizedInput = normalizeCreateInput(input)
+  return createMockParseTask(
+    input,
+    /fail|失败/i.test(`${normalizedInput.seedSource} ${normalizedInput.title}`),
+  )
+}
+
 export function saveParseResult(result: ParseResult) {
+  if (!isParseResult(result)) {
+    return
+  }
+
   const existing = readAll().filter((item) => item.taskId !== result.taskId)
   writeAll([result, ...existing].slice(0, 8))
 }
@@ -606,38 +682,20 @@ export function getParseTask(taskId: string | null) {
 
 export function retryParseTask(taskId: string) {
   const records = readTaskRecords()
-  const index = records.findIndex((record) => record.task.id === taskId)
+  const current = records.find((record) => record.task.id === taskId)
 
-  if (index === -1) {
+  if (!current) {
     return null
   }
 
-  const now = new Date().toISOString()
-  const current = records[index]
   const inputUrl = current.task.source.inputUrl ?? current.result.source.inputUrl
-  const nextResult = buildParseResult({
-    inputUrl,
-    title: current.task.source.title,
-    taskId: current.task.id,
-    timestamp: now,
-  })
-  const retried: ParseTask = {
-    ...current.task,
-    status: 'pending',
-    progress: 0,
-    createdAt: now,
-    updatedAt: now,
-    completedAt: undefined,
-    errorMessage: undefined,
-    resultAvailable: false,
-  }
+  if (!inputUrl) return null
 
-  const nextRecords = records.map((record) =>
-    record.task.id === taskId
-      ? { task: retried, result: nextResult, shouldFail: false }
-      : record,
+  return createMockParseTask(
+    {
+      inputUrl,
+      title: current.task.source.title,
+    },
+    false,
   )
-  writeTaskRecords(nextRecords)
-  writeAll(readAll().filter((result) => result.taskId !== taskId))
-  return retried
 }

@@ -1,29 +1,46 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PageFrame } from '../components/layout/PageFrame'
 import { PageHero } from '../components/layout/PageHero'
 import { DemoFlow } from '../features/demo-flow/DemoFlow'
 import { useDevMode } from '../features/dev-mode/useDevMode'
 import { getReadableVideoTitle } from '../features/parse/presentation'
-import { createParseTask, getParseResult, getParseResults, getParseTasks } from '../features/parse/store'
+import { parseRepositoryKind } from '../features/parse/repository'
+import { getParseErrorMessage, parseService } from '../features/parse/service'
 import { getPracticeRecords } from '../features/progress/store'
 import { practiceHighlights, valueHighlights } from '../features/home/content'
-import type { ParseTask } from '../features/parse/types'
+import type { ParseResult, ParseTask } from '../features/parse/types'
 import styles from './HomePage.module.css'
 
-function taskSnapshot(task: ParseTask, isDevMode: boolean) {
-  const result = task.resultAvailable ? getParseResult(task.id) : null
+const acceptedVideoTypes = 'video/mp4,video/quicktime,video/webm,.m4v'
+
+function formatFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function fileTitle(filename: string) {
+  return filename.replace(/\.[^.]+$/, '').trim()
+}
+
+function isSupportedVideoFile(file: File) {
+  return /\.(mp4|mov|webm|m4v)$/i.test(file.name)
+}
+
+function taskSnapshot(task: ParseTask, result: ParseResult | undefined, isDevMode: boolean) {
+  const styleLabel = result?.summary.style?.trim() || '舞蹈'
 
   if (task.status === 'completed') {
     return {
       id: task.id,
       label: '已生成结果',
       status: 'completed' as const,
-      title: getReadableVideoTitle(task.source.title, result?.summary.style ?? '手势舞', 'result'),
+      title: getReadableVideoTitle(task.source.title, styleLabel, 'result'),
       detail: result
         ? `${result.summary.segmentCount} 段学习片段 · ${result.summary.bpm} BPM · 可直接进入结果页查看。`
-        : '任务已完成，正在恢复结果数据。',
+        : '任务已完成；结果数据暂未恢复，请稍后重试。',
     }
   }
 
@@ -32,7 +49,7 @@ function taskSnapshot(task: ParseTask, isDevMode: boolean) {
       id: task.id,
       label: '解析失败',
       status: 'queued' as const,
-      title: getReadableVideoTitle(task.source.title, result?.summary.style ?? '手势舞', 'task'),
+      title: getReadableVideoTitle(task.source.title, styleLabel, 'task'),
       detail:
         task.errorMessage ??
         (isDevMode ? '视角补全阶段失败，需要人工重试任务。' : '这次解析没有成功，可以进入任务页重试。'),
@@ -63,27 +80,52 @@ function taskSnapshot(task: ParseTask, isDevMode: boolean) {
 export function HomePage() {
   const { isDevMode } = useDevMode()
   const navigate = useNavigate()
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [inputUrl, setInputUrl] = useState('')
   const [title, setTitle] = useState('')
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [recentResults, setRecentResults] = useState(() => getParseResults())
-  const [parseTasks, setParseTasks] = useState(() => getParseTasks())
+  const [submitError, setSubmitError] = useState('')
+  const [recentResults, setRecentResults] = useState<ParseResult[]>([])
+  const [parseTasks, setParseTasks] = useState<ParseTask[]>([])
   const [practiceRecords, setPracticeRecords] = useState(() => getPracticeRecords())
   const latestResult = recentResults[0]
+  const hasVideoSource = Boolean(selectedFile || inputUrl.trim())
+  const isMockRepository = parseRepositoryKind === 'mock'
 
   useEffect(() => {
+    let isActive = true
+
+    async function refresh() {
+      try {
+        const tasks = await parseService.listTasks()
+        const results = await parseService.listAvailableResults(tasks)
+        if (!isActive) return
+        setRecentResults(results)
+        setParseTasks(tasks)
+        setPracticeRecords(getPracticeRecords())
+      } catch {
+        // Keep the last valid snapshot while the repository is temporarily unavailable.
+      }
+    }
+
+    void refresh()
     const timer = window.setInterval(() => {
-      setRecentResults(getParseResults())
-      setParseTasks(getParseTasks())
-      setPracticeRecords(getPracticeRecords())
+      void refresh()
     }, 900)
 
-    return () => window.clearInterval(timer)
+    return () => {
+      isActive = false
+      window.clearInterval(timer)
+    }
   }, [])
 
   const taskSnapshots = useMemo(() => {
-    return parseTasks.map((task) => taskSnapshot(task, isDevMode)).slice(0, 4)
-  }, [isDevMode, parseTasks])
+    const resultsByTask = new Map(recentResults.map((result) => [result.taskId, result]))
+    return parseTasks
+      .map((task) => taskSnapshot(task, resultsByTask.get(task.id), isDevMode))
+      .slice(0, 4)
+  }, [isDevMode, parseTasks, recentResults])
 
   const practiceSnapshots = useMemo(() => {
     if (practiceRecords.length === 0) {
@@ -99,35 +141,67 @@ export function HomePage() {
     }))
   }, [practiceRecords])
 
-  function startGuidedDemo(shouldFail = false) {
-    setIsSubmitting(true)
-    const task = createParseTask({
-      inputUrl: shouldFail
-        ? 'https://www.douyin.com/video/demo-fail'
-        : 'https://www.douyin.com/video/beginner-hand-dance-demo',
-      title: shouldFail ? '失败恢复演示' : '小白手势舞·第一支',
-    })
+  async function startGuidedDemo(shouldFail = false) {
+    if (isSubmitting || !isMockRepository) return
 
-    navigate(`/tasks?task=${task.id}`)
+    setIsSubmitting(true)
+    setSubmitError('')
+
+    try {
+      const task = await parseService.createTask({
+        inputUrl: shouldFail
+          ? 'https://www.douyin.com/video/demo-fail'
+          : 'https://www.douyin.com/video/beginner-hand-dance-demo',
+        title: shouldFail ? '失败恢复演示' : '小白手势舞·第一支',
+      })
+      navigate(`/tasks?task=${task.id}`)
+    } catch (error) {
+      setSubmitError(getParseErrorMessage(error))
+      setIsSubmitting(false)
+    }
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    if (!inputUrl.trim()) {
+    if (isSubmitting || !hasVideoSource) {
       return
     }
 
     setIsSubmitting(true)
+    setSubmitError('')
 
-    const task = createParseTask({
-      inputUrl: inputUrl.trim(),
-      title: title.trim(),
-    })
+    try {
+      const resolvedTitle = title.trim() || (selectedFile ? fileTitle(selectedFile.name) : undefined)
+      const task = await parseService.createTask(
+        selectedFile
+          ? { file: selectedFile, title: resolvedTitle }
+          : { inputUrl: inputUrl.trim(), title: resolvedTitle },
+      )
+      navigate(`/tasks?task=${task.id}`)
+    } catch (error) {
+      setSubmitError(getParseErrorMessage(error))
+      setIsSubmitting(false)
+    }
+  }
 
-    setParseTasks(getParseTasks())
-    setRecentResults(getParseResults())
-    navigate(`/tasks?task=${task.id}`)
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null
+
+    if (file && !isSupportedVideoFile(file)) {
+      event.target.value = ''
+      setSelectedFile(null)
+      setSubmitError('请选择 MP4、MOV、WebM 或 M4V 视频文件。')
+      return
+    }
+
+    setSelectedFile(file)
+    setSubmitError('')
+  }
+
+  function removeSelectedFile() {
+    setSelectedFile(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   return (
@@ -145,7 +219,7 @@ export function HomePage() {
           asideTitle="新手使用步骤"
           asideText=""
           asideSteps={[
-            '贴入视频链接，或一键启动比赛演示样例。',
+            '选择本地视频或贴入视频链接。',
             '先查看契约状态和进度，完成后再进入结果页。',
             '从推荐片段进入慢速跟练，完成后到成长页查看沉淀。',
           ]}
@@ -153,12 +227,14 @@ export function HomePage() {
       }
     >
       <div className={styles.layout}>
-        <DemoFlow
-          current="home"
-          taskId={latestResult?.taskId ?? parseTasks[0]?.id}
-          hasResult={Boolean(latestResult)}
-          hasPractice={practiceRecords.length > 0}
-        />
+        <div className={styles.desktopFlow}>
+          <DemoFlow
+            current="home"
+            taskId={latestResult?.taskId ?? parseTasks[0]?.id}
+            hasResult={Boolean(latestResult)}
+            hasPractice={practiceRecords.length > 0}
+          />
+        </div>
 
         <section className={styles.workbench}>
           <form className={styles.intakeCard} onSubmit={handleSubmit}>
@@ -167,9 +243,10 @@ export function HomePage() {
               <h3 className={styles.cardTitle}>把一条抖音舞蹈视频变成可练的学习工作台</h3>
               <p className={styles.cardText}>
                 {isDevMode
-                  ? '先输入一个视频链接，我们会用 mock workflow 演示“投喂 -> 解析 -> 进入结果页”的主链路。现在重点是把入口、任务和后续体验讲清楚。'
-                  : '先输入一个视频链接，系统会把视频转换成节拍、片段和动作提示，再带你进入结果页继续跟练。'}
+                  ? `选择本地视频或输入链接，当前使用 ${isMockRepository ? 'mock workflow' : '真实 API'} 创建解析任务。`
+                  : '选择本地视频或输入链接，系统会把视频转换成节拍、片段和动作提示。'}
               </p>
+              <p className={styles.mobileValueNote}>选本地视频或贴链接，开始生成可跟练片段。</p>
             </div>
 
             <div className={styles.heroStats}>
@@ -187,16 +264,54 @@ export function HomePage() {
               </div>
             </div>
 
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>视频链接</span>
-              <input
-                className={styles.input}
-                type="url"
-                placeholder="https://www.douyin.com/video/..."
-                value={inputUrl}
-                onChange={(event) => setInputUrl(event.target.value)}
-              />
-            </label>
+            <fieldset className={styles.sourceFieldset} aria-describedby="video-source-help">
+              <legend className={styles.fieldLabel}>视频来源（至少选一项）</legend>
+              <p id="video-source-help" className={styles.sourceHelp}>
+                支持 MP4、MOV、WebM 和 M4V；也可以只填入可访问的视频链接。同时提供时优先上传本地视频。
+              </p>
+              <div className={styles.sourceGrid}>
+                <label className={styles.field}>
+                  <span className={styles.fieldLabel}>本地视频</span>
+                  <input
+                    ref={fileInputRef}
+                    className={styles.fileInput}
+                    type="file"
+                    accept={acceptedVideoTypes}
+                    disabled={isSubmitting}
+                    onChange={handleFileChange}
+                  />
+                </label>
+
+                <label className={styles.field}>
+                  <span className={styles.fieldLabel}>视频链接</span>
+                  <input
+                    className={styles.input}
+                    type="url"
+                    placeholder="https://www.douyin.com/video/..."
+                    value={inputUrl}
+                    disabled={isSubmitting}
+                    onChange={(event) => setInputUrl(event.target.value)}
+                  />
+                </label>
+              </div>
+
+              {selectedFile ? (
+                <div className={styles.selectedFile} role="status">
+                  <div>
+                    <strong>{selectedFile.name}</strong>
+                    <span>{formatFileSize(selectedFile.size)} · 已选择本地视频</span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`移除 ${selectedFile.name}`}
+                    disabled={isSubmitting}
+                    onClick={removeSelectedFile}
+                  >
+                    移除
+                  </button>
+                </div>
+              ) : null}
+            </fieldset>
 
             <label className={styles.field}>
               <span className={styles.fieldLabel}>视频标题（可选）</span>
@@ -205,6 +320,7 @@ export function HomePage() {
                 type="text"
                 placeholder="例如：夏夜 urban choreo"
                 value={title}
+                disabled={isSubmitting}
                 onChange={(event) => setTitle(event.target.value)}
               />
             </label>
@@ -212,13 +328,15 @@ export function HomePage() {
             <div className={styles.helperRow}>
               <span className={styles.helperChip}>输出对象：ParseResult / Segment / MotionBreakdown</span>
               <span className={styles.helperHint}>
-                {isDevMode ? '后续直接替换成真实模型与任务系统' : '当前可先体验演示结果结构'}
+                {isMockRepository ? '当前为本地演示模式' : '当前已连接真实解析服务'}
               </span>
             </div>
 
+            {submitError ? <p className={styles.helperHint} role="alert">{submitError}</p> : null}
+
             <div className={styles.actions}>
-              <button className={styles.submitButton} type="submit" disabled={isSubmitting || !inputUrl.trim()}>
-                {isSubmitting ? '正在生成结果...' : '生成演示解析结果'}
+              <button className={styles.submitButton} type="submit" disabled={isSubmitting || !hasVideoSource}>
+                {isSubmitting ? '正在创建任务...' : '创建解析任务'}
               </button>
               <button
                 className={styles.ghostButton}
@@ -228,11 +346,23 @@ export function HomePage() {
               >
                 查看最近结果
               </button>
-              <button className={styles.ghostButton} type="button" onClick={() => startGuidedDemo(false)}>
-                一键开始完整演示
-              </button>
-              {isDevMode ? (
-                <button className={styles.ghostButton} type="button" onClick={() => startGuidedDemo(true)}>
+              {isMockRepository ? (
+                <button
+                  className={styles.ghostButton}
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => void startGuidedDemo(false)}
+                >
+                  一键开始完整演示
+                </button>
+              ) : null}
+              {isDevMode && isMockRepository ? (
+                <button
+                  className={styles.ghostButton}
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => void startGuidedDemo(true)}
+                >
                   演示失败与重试
                 </button>
               ) : null}
@@ -253,8 +383,8 @@ export function HomePage() {
             <div className={styles.recentList}>
               {taskSnapshots.length === 0 ? (
                 <div className={styles.emptyState} role="status">
-                  <strong>还没有真实的演示任务</strong>
-                  <span>点击左侧“一键开始完整演示”，这里将立即出现可追踪的任务，不再使用会断链的静态占位数据。</span>
+                  <strong>还没有解析任务</strong>
+                  <span>{isMockRepository ? '选择视频或使用完整演示，这里会显示可追踪的处理进度。' : '选择本地视频或输入链接创建任务，这里会显示真实处理进度。'}</span>
                 </div>
               ) : taskSnapshots.map((task) => (
                 <button

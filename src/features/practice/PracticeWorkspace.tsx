@@ -16,11 +16,17 @@ import styles from './PracticeWorkspace.module.css'
 type PracticeWorkspaceProps = {
   result: ParseResult
   isDemo: boolean
+  onPracticeComplete?: () => void
 }
 
-export function PracticeWorkspace({ result, isDemo }: PracticeWorkspaceProps) {
+export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: PracticeWorkspaceProps) {
   const navigate = useNavigate()
   const [completionRecord, setCompletionRecord] = useState<PracticeRecord | null>(null)
+  const [mobileSlot, setMobileSlot] = useState<'A' | 'B'>('A')
+  const [isGuideVisible, setIsGuideVisible] = useState(() => {
+    if (typeof window === 'undefined') return true
+    return window.localStorage.getItem('dance-h5-guide-dismissed') !== 'true'
+  })
   const controller = usePracticeController(result)
   const {
     orderedSegments,
@@ -71,6 +77,12 @@ export function PracticeWorkspace({ result, isDemo }: PracticeWorkspaceProps) {
     })
 
     setCompletionRecord(record)
+    onPracticeComplete?.()
+  }
+
+  const dismissGuide = () => {
+    setIsGuideVisible(false)
+    window.localStorage.setItem('dance-h5-guide-dismissed', 'true')
   }
 
   return (
@@ -90,6 +102,32 @@ export function PracticeWorkspace({ result, isDemo }: PracticeWorkspaceProps) {
         </dl>
       </header>
 
+      {isGuideVisible ? (
+        <section className={styles.mobileGuide} aria-label="手机跟练指引">
+          <span>先看示范，再慢速跟练，完成后进入下一段。</span>
+          <button type="button" onClick={dismissGuide}>知道了</button>
+        </section>
+      ) : null}
+
+      <div className={styles.mobileSlotSwitch} role="tablist" aria-label="手机示范视角">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileSlot === 'A'}
+          onClick={() => setMobileSlot('A')}
+        >
+          示范 A
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileSlot === 'B'}
+          onClick={() => setMobileSlot('B')}
+        >
+          示范 B
+        </button>
+      </div>
+
       <div className={styles.workspaceGrid}>
         <SegmentQueue
           segments={orderedSegments}
@@ -107,6 +145,7 @@ export function PracticeWorkspace({ result, isDemo }: PracticeWorkspaceProps) {
           tone="pink"
           isPlaying={isPlaying}
           isComparisonActive={playMode === 'compare' && comparisonSlot === 'A'}
+          isMobileActive={mobileSlot === 'A'}
           progressPercent={progressPercent}
           currentTimeSec={currentTimeSec}
           onViewChange={setSlotView}
@@ -121,6 +160,7 @@ export function PracticeWorkspace({ result, isDemo }: PracticeWorkspaceProps) {
           tone="blue"
           isPlaying={isPlaying}
           isComparisonActive={playMode === 'compare' && comparisonSlot === 'B'}
+          isMobileActive={mobileSlot === 'B'}
           progressPercent={progressPercent}
           currentTimeSec={currentTimeSec}
           onViewChange={setSlotView}
@@ -136,6 +176,8 @@ export function PracticeWorkspace({ result, isDemo }: PracticeWorkspaceProps) {
         playMode={playMode}
         progressPercent={progressPercent}
         currentTimeSec={currentTimeSec}
+        canComplete={progressPercent >= 80 && !completionRecord}
+        completionRecorded={Boolean(completionRecord)}
         onTogglePlayback={togglePlayback}
         onRestart={restart}
         onCompleteSegment={handleCompleteSegment}

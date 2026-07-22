@@ -8,6 +8,7 @@
     "build": "rm -rf dist && tsc -b && vite build",
     "build:pages": "rm -rf dist && tsc -b && GITHUB_PAGES=true vite build && cp dist/index.html dist/404.html && touch dist/.nojekyll",
     "lint": "oxlint",
+    "test": "node --import ./tests/register-typescript.mjs --test --experimental-strip-types tests/*.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -122,3 +122,17 @@
     width: 100%;
   }
 }
+
+:global(.h5-preview) .nav {
+  width: 100%;
+}
+
+:global(.h5-preview) .list {
+  justify-content: flex-start;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+:global(.h5-preview) .list::-webkit-scrollbar {
+  display: none;
+}

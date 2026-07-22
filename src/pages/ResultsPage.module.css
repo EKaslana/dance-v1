@@ -3,6 +3,10 @@
   gap: 18px;
 }
 
+.mobileHandoffCue {
+  display: none;
+}
+
 .practiceHandoff {
   display: flex;
   align-items: center;
@@ -46,9 +50,11 @@
   background: rgba(123, 255, 202, 0.12);
   color: var(--text-primary);
   font-size: 0.82rem;
+  font-family: inherit;
   font-weight: 800;
   text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
 }
 
 .practiceHandoffAction:focus-visible,
@@ -400,6 +406,28 @@
   gap: 10px;
 }
 
+.beatNavigator {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.beatNavigator input {
+  width: 100%;
+  accent-color: var(--accent-blue);
+}
+
+.beatNavigator output {
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
 .beatTrack {
   position: relative;
   min-height: 112px;
@@ -463,12 +491,11 @@
 .beatMark {
   position: absolute;
   top: 24px;
-  width: 2px;
-  margin-left: -1px;
+  width: 12px;
+  margin-left: -6px;
   padding: 0;
   border: 0;
   border-radius: 999px;
-  appearance: none;
   cursor: pointer;
   transition:
     transform 160ms ease,
@@ -477,19 +504,28 @@
   z-index: 4;
 }
 
+.beatMark::after {
+  position: absolute;
+  inset: 0 auto 0 5px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--beat-fill);
+  content: '';
+}
+
 .beatRegular {
   height: 20px;
-  background: rgba(255, 255, 255, 0.42);
+  --beat-fill: rgba(255, 255, 255, 0.42);
 }
 
 .beatDownbeat {
   height: 34px;
-  background: var(--accent-blue);
+  --beat-fill: var(--accent-blue);
 }
 
 .beatPhrase {
   height: 46px;
-  background: linear-gradient(180deg, #ff73c6, #68b8ff);
+  --beat-fill: linear-gradient(180deg, #ff73c6, #68b8ff);
 }
 
 .beatRelated {
@@ -593,6 +629,10 @@
     border-color 180ms ease,
     box-shadow 180ms ease;
   cursor: pointer;
+  width: 100%;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
 }
 
 .segmentBlock strong,
@@ -630,7 +670,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  cursor: pointer;
+  pointer-events: none;
   transform: translateY(-50%);
 }
 
@@ -891,6 +931,13 @@
     background 180ms ease;
 }
 
+.actionButton:disabled,
+.actionButtonGhost:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+  transform: none;
+}
+
 .toggleButton:hover,
 .actionButton:hover,
 .actionButtonGhost:hover,
@@ -1104,13 +1151,99 @@
 }
 
 @media (max-width: 720px) {
+  .layout {
+    gap: 12px;
+  }
+
+  .desktopFlow,
+  .handoffCue,
+  .previewText,
+  .previewSidebar,
+  .beatCard,
+  .timelineCard,
+  .toolsCard,
+  .assetsCard,
+  .listCard,
+  .pipelineCard {
+    display: none;
+  }
+
   .practiceHandoff {
     align-items: stretch;
     flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 16px;
   }
 
   .practiceHandoffAction {
     width: 100%;
+    min-height: 48px;
+  }
+
+  .mobileHandoffCue {
+    display: block;
+    color: var(--text-secondary);
+    font-size: 0.88rem;
+    line-height: 1.5;
+  }
+
+  .previewCard {
+    gap: 12px;
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .previewTitle {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 1.08rem;
+  }
+
+  .metaRow {
+    gap: 8px;
+  }
+
+  .metaRow span {
+    font-size: 0.76rem;
+  }
+
+  .previewStage {
+    min-height: 220px;
+    border-radius: 14px;
+  }
+
+  .previewStageContent {
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    gap: 6px;
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .previewStageHint,
+  .previewStageContent p {
+    font-size: 0.76rem;
+  }
+
+  .previewCueRow {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+
+  .previewCueRow::-webkit-scrollbar {
+    display: none;
+  }
+
+  .previewCueChip {
+    min-width: min(74vw, 280px);
+    padding: 11px;
+    border-radius: 12px;
+    scroll-snap-align: start;
   }
 
   .summaryGrid,
@@ -1130,7 +1263,132 @@
     min-height: 132px;
   }
 
+  .beatNavigator {
+    grid-template-columns: 1fr;
+  }
+
+  .beatNavigator output {
+    white-space: normal;
+  }
+
   .splitRow {
     grid-template-columns: 1fr;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .previewCueChip,
+  .beatMark,
+  .segmentBlock,
+  .segmentCard,
+  .toggleButton,
+  .actionButton,
+  .actionButtonGhost,
+  .selectedSegmentMain,
+  .selectedSegmentRemove,
+  .miniActionButton {
+    transition: none;
+  }
+
+  .previewCueChipActive,
+  .segmentBlockActive,
+  .segmentCardActive {
+    transform: none;
+  }
+}
+
+:global(.h5-preview) .layout {
+  gap: 12px;
+}
+
+:global(.h5-preview) .desktopFlow,
+:global(.h5-preview) .handoffCue,
+:global(.h5-preview) .previewText,
+:global(.h5-preview) .previewSidebar,
+:global(.h5-preview) .beatCard,
+:global(.h5-preview) .timelineCard,
+:global(.h5-preview) .toolsCard,
+:global(.h5-preview) .assetsCard,
+:global(.h5-preview) .listCard,
+:global(.h5-preview) .pipelineCard {
+  display: none;
+}
+
+:global(.h5-preview) .practiceHandoff {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+}
+
+:global(.h5-preview) .practiceHandoffAction {
+  width: 100%;
+  min-height: 48px;
+}
+
+:global(.h5-preview) .mobileHandoffCue {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+:global(.h5-preview) .previewCard {
+  grid-template-columns: 1fr;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+}
+
+:global(.h5-preview) .previewTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 1.08rem;
+}
+
+:global(.h5-preview) .metaRow {
+  gap: 8px;
+}
+
+:global(.h5-preview) .metaRow span {
+  font-size: 0.76rem;
+}
+
+:global(.h5-preview) .previewStage {
+  min-height: 220px;
+  border-radius: 14px;
+}
+
+:global(.h5-preview) .previewStageContent {
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 12px;
+}
+
+:global(.h5-preview) .previewStageHint,
+:global(.h5-preview) .previewStageContent p {
+  font-size: 0.76rem;
+}
+
+:global(.h5-preview) .previewCueRow {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+}
+
+:global(.h5-preview) .previewCueRow::-webkit-scrollbar {
+  display: none;
+}
+
+:global(.h5-preview) .previewCueChip {
+  min-width: min(74vw, 280px);
+  padding: 11px;
+  border-radius: 12px;
+  scroll-snap-align: start;
 }

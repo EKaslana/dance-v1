@@ -56,7 +56,7 @@ export type ParsePipelineStage = {
 }
 
 export type ParseSource = {
-  inputUrl: string
+  inputUrl?: string
   title: string
   submittedAt: string
 }
@@ -67,7 +67,7 @@ export type ParseSummary = {
   segmentCount: number
   beatCount: number
   confidenceAverage: number
-  style: string
+  style?: string
   focusAreas: string[]
 }
 
@@ -99,4 +99,26 @@ export type ParseTask = {
   completedAt?: string
   errorMessage?: string
   resultAvailable: boolean
+}
+
+export type CreateParseTaskUrlInput = {
+  inputUrl: string
+  file?: never
+  title?: string
+}
+
+export type CreateParseTaskFileInput = {
+  file: File
+  inputUrl?: never
+  title?: string
+}
+
+export type CreateParseTaskInput = CreateParseTaskUrlInput | CreateParseTaskFileInput
+
+export type ApiError = {
+  error: {
+    code: string
+    message: string
+    details?: Record<string, unknown>
+  }
 }

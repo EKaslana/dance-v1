@@ -38,8 +38,13 @@
   grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.95fr);
 }
 
+.previewColumn,
+.previewSidebar,
 .previewMain,
-.sectionHead {
+.sectionHead,
+.focusPanel,
+.toolGroup,
+.toolStatus {
   display: grid;
   gap: 8px;
 }
@@ -49,7 +54,8 @@
 .assetCard p,
 .breakdownBlock p,
 .pipelineItem p,
-.emptyCard p {
+.emptyCard p,
+.toolStatus p {
   margin: 0;
   color: var(--text-secondary);
   line-height: 1.7;
@@ -62,12 +68,152 @@
 }
 
 .metaRow span,
-.sectionMeta {
+.countBadge,
+.countBadgeActive {
   padding: 0.42rem 0.7rem;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.05);
   width: fit-content;
   font-size: 0.82rem;
+}
+
+.sectionMeta {
+  max-width: 34rem;
+  padding: 0;
+  background: transparent;
+  width: auto;
+  font-size: 0.92rem;
+}
+
+.previewViewport {
+  display: grid;
+  gap: 12px;
+}
+
+.previewStage {
+  position: relative;
+  min-height: 260px;
+  padding: 18px;
+  border-radius: 22px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(104, 184, 255, 0.38), transparent 36%),
+    radial-gradient(circle at 78% 18%, rgba(255, 115, 198, 0.28), transparent 28%),
+    linear-gradient(160deg, rgba(11, 18, 40, 0.96), rgba(7, 8, 21, 0.84));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.previewScopeBadge {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 2;
+  padding: 0.42rem 0.72rem;
+  border-radius: 999px;
+  background: rgba(7, 10, 26, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+}
+
+.previewStageGlow {
+  position: absolute;
+  inset: auto -8% -25% auto;
+  width: 72%;
+  height: 72%;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(123, 255, 202, 0.2), transparent 62%);
+  filter: blur(10px);
+}
+
+.previewStageContent {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 18px;
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 18px;
+  background: rgba(6, 7, 18, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px);
+  z-index: 2;
+}
+
+.previewStageHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+
+.previewStageHeader span {
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.previewStageHeader strong {
+  font-size: 1rem;
+}
+
+.previewStageContent p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.previewStageHint {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.previewPlayline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1px;
+  background: linear-gradient(180deg, rgba(123, 255, 202, 0), rgba(123, 255, 202, 0.88), rgba(123, 255, 202, 0));
+  box-shadow: 0 0 20px rgba(123, 255, 202, 0.35);
+  z-index: 1;
+}
+
+.previewCueRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.previewCueChip {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease,
+    background 180ms ease;
+}
+
+.previewCueChip strong {
+  font-size: 0.92rem;
+}
+
+.previewCueChip span {
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.previewCueChipActive {
+  transform: translateY(-2px);
+  border-color: rgba(104, 184, 255, 0.42);
+  background: rgba(104, 184, 255, 0.08);
 }
 
 .summaryGrid {
@@ -94,6 +240,35 @@
 .metricCard span,
 .assetCard span {
   color: var(--text-secondary);
+}
+
+.countBadgeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.countBadge,
+.countBadgeActive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.68rem 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  white-space: nowrap;
+}
+
+.countBadge {
+  color: var(--text-secondary);
+}
+
+.countBadgeActive {
+  background: rgba(104, 184, 255, 0.12);
+  border-color: rgba(104, 184, 255, 0.32);
+  color: var(--accent-blue);
 }
 
 .beatLegend {
@@ -315,27 +490,51 @@
 
 .splitRow {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(260px, 0.8fr);
+  grid-template-columns: minmax(0, 0.78fr) minmax(620px, 1.22fr);
   gap: 18px;
-}
-
-.segmentRail {
-  display: flex;
-  gap: 10px;
   align-items: stretch;
 }
 
-.segmentBlock {
+.segmentRail {
   display: grid;
-  gap: 6px;
-  min-width: 88px;
-  padding: 14px 12px;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(104, 184, 255, 0.35) transparent;
+}
+
+.segmentRail::-webkit-scrollbar {
+  width: 8px;
+}
+
+.segmentRail::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.segmentRail::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(104, 184, 255, 0.32);
+}
+
+.segmentBlock {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 72px;
+  padding: 14px 46px 14px 14px;
   border-radius: 18px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   transition:
     transform 180ms ease,
     border-color 180ms ease,
     box-shadow 180ms ease;
+  cursor: pointer;
 }
 
 .segmentBlock strong,
@@ -345,9 +544,56 @@
   font-size: 0.96rem;
 }
 
-.segmentBlock span {
+.segmentBlock span,
+.segmentBlock small {
   color: var(--text-secondary);
   font-size: 0.84rem;
+}
+
+.segmentRowMain {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.segmentRowRange {
+  white-space: nowrap;
+}
+
+.segmentCheck {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.segmentCheckBox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(7, 10, 26, 0.42);
+  color: #7bffca;
+  font-size: 0.76rem;
+  line-height: 1;
+}
+
+.segmentCheckActive .segmentCheckBox {
+  border-color: rgba(123, 255, 202, 0.75);
+  background: rgba(123, 255, 202, 0.14);
+  box-shadow: 0 0 0 1px rgba(123, 255, 202, 0.12);
 }
 
 .segmentsetup {
@@ -366,10 +612,256 @@
   background: rgba(115, 255, 196, 0.12);
 }
 
-.segmentBlockActive {
+.segmentBlockActive,
+.segmentCardActive {
   transform: translateY(-4px);
   border-color: rgba(104, 184, 255, 0.34);
   box-shadow: 0 14px 32px rgba(104, 184, 255, 0.12);
+}
+
+.segmentBlockSelected,
+.segmentCardSelected {
+  border-color: rgba(123, 255, 202, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(123, 255, 202, 0.24);
+}
+
+.toolLabel {
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+}
+
+.toolsLayout {
+  display: grid;
+  gap: 14px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.toolPair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(250px, 0.9fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.correctionNotePair {
+  grid-template-columns: minmax(300px, 0.78fr) minmax(380px, 1.22fr);
+}
+
+.correctionNotePair .toolGroupPanel {
+  min-height: 0;
+}
+
+.toolGroupPanel {
+  align-content: start;
+  min-height: 100%;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.selectedSegmentList,
+.boundaryGrid {
+  display: grid;
+  gap: 10px;
+}
+
+.boundaryGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.boundaryRow + .boundaryRow {
+  position: relative;
+}
+
+.boundaryRow + .boundaryRow::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -12px;
+  border-left: 1px dashed rgba(255, 255, 255, 0.16);
+  content: '';
+}
+
+.selectedSegmentItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.selectedSegmentMain,
+.selectedSegmentRemove,
+.miniActionButton {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease,
+    background 180ms ease;
+}
+
+.selectedSegmentMain {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.selectedSegmentMain strong {
+  font-size: 0.92rem;
+}
+
+.selectedSegmentMain span,
+.boundaryMeta,
+.emptyHint {
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+
+.selectedSegmentRemove {
+  padding: 0 14px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.emptyHint {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.boundaryCard {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.boundaryHeader {
+  display: grid;
+  gap: 4px;
+}
+
+.boundaryCard strong {
+  font-size: 0.98rem;
+}
+
+.boundaryRow {
+  display: grid;
+  gap: 8px;
+}
+
+.boundaryRow > span {
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.boundaryValueRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.boundaryValueLabel {
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+
+.boundaryValueInput {
+  width: 100%;
+  min-width: 0;
+  padding: 0.62rem 0.78rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.boundaryValueInput:focus {
+  outline: none;
+  border-color: rgba(104, 184, 255, 0.42);
+  box-shadow: 0 0 0 2px rgba(104, 184, 255, 0.12);
+}
+
+.boundaryActions {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.miniActionButton {
+  padding: 0.72rem 0.6rem;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.toggleRow,
+.actionGrid {
+  display: grid;
+  gap: 10px;
+}
+
+.toggleRow {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.actionGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.toggleButton,
+.actionButton,
+.actionButtonGhost {
+  padding: 0.78rem 0.88rem;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease,
+    background 180ms ease;
+}
+
+.toggleButton:hover,
+.actionButton:hover,
+.actionButtonGhost:hover,
+.previewCueChip:hover,
+.selectedSegmentMain:hover,
+.selectedSegmentRemove:hover,
+.miniActionButton:hover,
+.segmentCheck:hover {
+  transform: translateY(-1px);
+}
+
+.toggleButtonActive,
+.actionButton {
+  background: rgba(104, 184, 255, 0.1);
+  border-color: rgba(104, 184, 255, 0.34);
+}
+
+.actionButtonGhost {
+  background: rgba(255, 255, 255, 0.01);
+}
+
+.toolStatus {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.toolStatus strong {
+  font-size: 0.95rem;
 }
 
 .noteList {
@@ -383,6 +875,28 @@
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-secondary);
   line-height: 1.6;
+}
+
+.timelineCard,
+.toolsCard {
+  display: flex;
+  flex-direction: column;
+  align-content: start;
+  min-height: 0;
+  height: 100%;
+}
+
+.toolsCard {
+  gap: 12px;
+}
+
+.toolGroup,
+.toolStatus {
+  gap: 6px;
+}
+
+.toolStatus {
+  margin-top: 2px;
 }
 
 .assetGrid {
@@ -407,12 +921,7 @@
     transform 180ms ease,
     border-color 180ms ease,
     box-shadow 180ms ease;
-}
-
-.segmentCardActive {
-  transform: translateY(-4px);
-  border-color: rgba(104, 184, 255, 0.32);
-  box-shadow: 0 18px 34px rgba(104, 184, 255, 0.1);
+  cursor: pointer;
 }
 
 .segmentHeader {
@@ -428,7 +937,8 @@
 
 .segmentHeader p,
 .segmentCue,
-.breakdownBlock li p {
+.breakdownBlock li p,
+.segmentMetaDetail {
   margin: 0;
   color: var(--text-secondary);
   line-height: 1.6;
@@ -509,7 +1019,8 @@
     grid-template-columns: 1fr;
   }
 
-  .beatInsightRow {
+  .beatInsightRow,
+  .previewCueRow {
     grid-template-columns: 1fr;
   }
 
@@ -520,19 +1031,36 @@
   .focusTags {
     justify-content: flex-start;
   }
+
+  .splitRow {
+    grid-template-columns: 1fr;
+  }
+
+  .toolPair {
+    grid-template-columns: 1fr;
+  }
+
+  .correctionNotePair {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 720px) {
-  .summaryGrid {
-    grid-template-columns: 1fr 1fr;
+  .summaryGrid,
+  .toggleRow,
+  .actionGrid,
+  .boundaryActions,
+  .selectedSegmentItem,
+  .toolPair {
+    grid-template-columns: 1fr;
+  }
+
+  .boundaryValueRow {
+    grid-template-columns: 1fr;
   }
 
   .beatTrack {
     min-height: 132px;
-  }
-
-  .segmentRail {
-    flex-direction: column;
   }
 
   .splitRow {

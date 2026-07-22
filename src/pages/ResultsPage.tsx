@@ -1,12 +1,37 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageFrame } from '../components/layout/PageFrame'
 import { PageHero } from '../components/layout/PageHero'
 import { useDevMode } from '../features/dev-mode/useDevMode'
 import { getReadableVideoTitle } from '../features/parse/presentation'
 import { getParseResult } from '../features/parse/store'
-import type { BeatMarker, MotionBreakdown, Segment } from '../features/parse/types'
+import type { BeatMarker, MotionBreakdown, Segment, ViewAsset } from '../features/parse/types'
 import styles from './ResultsPage.module.css'
+
+type CountMode = 'beats' | 'eight-count' | 'phrases'
+type BoundarySide = 'start' | 'end'
+
+type EditableSegment = Segment & {
+  sourceSegmentIds: string[]
+}
+
+const viewAssetCopy: Record<ViewAsset['kind'], { label: string; benefit: string; note: string }> = {
+  source: {
+    label: '原视频',
+    benefit: '先看完整效果',
+    note: '保留原舞者的音乐、节奏和表现力，适合第一次观看和复习整段。',
+  },
+  front: {
+    label: '正面示范',
+    benefit: '看清动作细节',
+    note: '从正面查看手臂、身体线条和朝向，适合拆解动作和纠正姿态。',
+  },
+  back: {
+    label: '背面跟练',
+    benefit: '跟着同方向练',
+    note: '按与你相同的左右方向跟跳，适合熟悉路线后进行连续练习。',
+  },
+}
 
 function formatSeconds(value: number) {
   const minutes = Math.floor(value / 60)
@@ -15,15 +40,94 @@ function formatSeconds(value: number) {
   return `${minutes}:${seconds.toString().padStart(2, '0')}`
 }
 
-function breakdownBySegment(
-  breakdowns: MotionBreakdown[],
-  segmentId: string,
-): MotionBreakdown | undefined {
-  return breakdowns.find((breakdown) => breakdown.segmentId === segmentId)
+function formatPreciseSeconds(value: number) {
+  return `${formatSeconds(value)}.${Math.round((value % 1) * 10)}`
 }
 
-function segmentWidth(segment: Segment, durationSec: number) {
-  return `${Math.max((segment.endSec - segment.startSec) / durationSec, 0.08) * 100}%`
+function titleSuffix(energy: Segment['energy']) {
+  if (energy === 'setup') return '起势'
+  if (energy === 'groove') return '律动'
+  if (energy === 'accent') return '爆点'
+  return '回收'
+}
+
+function seedEditableSegments(segments: Segment[]): EditableSegment[] {
+  return segments.map((segment, index) => ({
+    ...segment,
+    title: `第 ${index + 1} 段 ${titleSuffix(segment.energy)}`,
+    sourceSegmentIds: [segment.id],
+  }))
+}
+
+function normalizeSegments(segments: EditableSegment[]) {
+  return [...segments]
+    .sort((left, right) => left.startSec - right.startSec)
+    .map((segment, index) => ({
+      ...segment,
+      title: `第 ${index + 1} 段 ${titleSuffix(segment.energy)}`,
+      startSec: Number(segment.startSec.toFixed(1)),
+      endSec: Number(segment.endSec.toFixed(1)),
+    }))
+}
+
+function breakdownsBySegment(breakdowns: MotionBreakdown[], sourceSegmentIds: string[]) {
+  return sourceSegmentIds
+    .map((segmentId) => breakdowns.find((breakdown) => breakdown.segmentId === segmentId))
+    .filter((breakdown): breakdown is MotionBreakdown => Boolean(breakdown))
+}
+
+function combineBreakdowns(breakdowns: MotionBreakdown[], segment: EditableSegment) {
+  const matched = breakdownsBySegment(breakdowns, segment.sourceSegmentIds)
+
+  if (matched.length === 0) {
+    return null
+  }
+
+  if (matched.length === 1) {
+    return matched[0]
+  }
+
+  return {
+    segmentId: segment.id,
+    summary: `当前片段由 ${matched.length} 个原始片段合并而成，建议先按边界复核，再进入练习工作台。`,
+    coachCue: '先确认边界，再决定是否保留合并结果。',
+    riskNote: '合并后的片段跨度更长，容易同时丢失重拍和方向变化。',
+    steps: [
+      {
+        label: '边界确认',
+        detail: `先检查 ${formatSeconds(segment.startSec)} 到 ${formatSeconds(segment.endSec)} 是否仍属于同一动作意图。`,
+      },
+      {
+        label: '计数复核',
+        detail: '观察当前计数方式是否仍然顺手，必要时切换为 8 拍或乐句视图再看一遍。',
+      },
+      {
+        label: '再进入练习',
+        detail: '边界稳定后再进入工作台，避免把两个节奏感不同的片段绑在一起训练。',
+      },
+    ],
+  }
+}
+
+function countModeLabel(countMode: CountMode) {
+  if (countMode === 'eight-count') return '8拍'
+  if (countMode === 'phrases') return '乐句'
+  return '拍点'
+}
+
+function countLabelForSegment(segment: EditableSegment, beats: BeatMarker[], countMode: CountMode) {
+  const segmentBeats = beats.filter((beat) => beat.timeSec >= segment.startSec && beat.timeSec <= segment.endSec)
+
+  if (countMode === 'eight-count') {
+    return `${Math.max(Math.ceil(segmentBeats.length / 8), 1)} x 8拍`
+  }
+
+  if (countMode === 'phrases') {
+    const phraseCount = segmentBeats.filter((beat) => beat.emphasis === 'phrase').length
+    return phraseCount > 0 ? `${phraseCount} 个乐句起点` : '延续上一个乐句'
+  }
+
+  return `${Math.max(segmentBeats.length, 1)} 拍`
 }
 
 function segmentRange(segment: Segment, durationSec: number) {
@@ -41,7 +145,7 @@ function emphasisLabel(emphasis: BeatMarker['emphasis']) {
   return '普通拍'
 }
 
-function findSegmentForTime(segments: Segment[], timeSec: number) {
+function findSegmentForTime<T extends Segment>(segments: T[], timeSec: number): T | null {
   return segments.find((segment) => timeSec >= segment.startSec && timeSec <= segment.endSec) ?? null
 }
 
@@ -55,14 +159,99 @@ function findClosestBeat(beats: BeatMarker[], timeSec: number) {
   }, null)
 }
 
+function buildSplitSegments(segment: EditableSegment, splitTime: number, uniqueKey: string) {
+  const left: EditableSegment = {
+    ...segment,
+    id: `${segment.id}-a-${uniqueKey}`,
+    endSec: splitTime,
+    confidence: Number(Math.max(segment.confidence - 0.02, 0.62).toFixed(2)),
+    cue: `${segment.cue} 前半段优先确认起手与落拍。`,
+  }
+  const right: EditableSegment = {
+    ...segment,
+    id: `${segment.id}-b-${uniqueKey}`,
+    startSec: splitTime,
+    confidence: Number(Math.max(segment.confidence - 0.01, 0.62).toFixed(2)),
+    cue: `${segment.cue} 后半段优先确认收束与过门。`,
+  }
+
+  return [left, right]
+}
+
+function canMergeSegments(segments: EditableSegment[], selectedIds: string[]) {
+  if (selectedIds.length !== 2) {
+    return false
+  }
+
+  const ordered = segments.filter((segment) => selectedIds.includes(segment.id))
+
+  if (ordered.length !== 2) {
+    return false
+  }
+
+  const firstIndex = segments.findIndex((segment) => segment.id === ordered[0].id)
+  const secondIndex = segments.findIndex((segment) => segment.id === ordered[1].id)
+
+  return Math.abs(firstIndex - secondIndex) === 1
+}
+
+function findFirstSegmentIdAtTime(segments: EditableSegment[], timeSec: number) {
+  return findSegmentForTime(segments, timeSec)?.id ?? null
+}
+
 export function ResultsPage() {
   const { isDevMode } = useDevMode()
   const [searchParams] = useSearchParams()
   const taskId = searchParams.get('task')
   const result = useMemo(() => getParseResult(taskId), [taskId])
+  const [segments, setSegments] = useState<EditableSegment[]>([])
+  const [countMode, setCountMode] = useState<CountMode>('beats')
   const [hoveredBeatId, setHoveredBeatId] = useState<string | null>(null)
   const [highlightedSegmentId, setHighlightedSegmentId] = useState<string | null>(null)
+  const [selectedSegmentIds, setSelectedSegmentIds] = useState<string[]>([])
   const [playheadTime, setPlayheadTime] = useState(0)
+  const [toolMessage, setToolMessage] = useState('先选中片段，再决定是拆分、合并还是切换计数方式。')
+
+  const selectedSegments = useMemo(
+    () =>
+      selectedSegmentIds
+        .map((segmentId) => segments.find((segment) => segment.id === segmentId) ?? null)
+        .filter((segment): segment is EditableSegment => Boolean(segment)),
+    [segments, selectedSegmentIds],
+  )
+  const primarySelectedSegment = selectedSegments[0] ?? null
+
+  const playbackWindow = useMemo(() => {
+    if (!result) {
+      return null
+    }
+
+    if (!primarySelectedSegment) {
+      return {
+        start: 0,
+        end: Math.max(result.summary.durationSec, 1),
+      }
+    }
+
+    return {
+      start: primarySelectedSegment.startSec,
+      end: primarySelectedSegment.endSec,
+    }
+  }, [primarySelectedSegment, result])
+  const playbackStart = playbackWindow?.start ?? 0
+  const playbackEnd = playbackWindow?.end ?? 0
+
+  useEffect(() => {
+    if (!result) {
+      setSegments([])
+      return
+    }
+
+    setSegments(seedEditableSegments(result.segments))
+    setCountMode('beats')
+    setSelectedSegmentIds([])
+    setToolMessage('先选中片段，再决定是拆分、合并还是切换计数方式。')
+  }, [result])
 
   useEffect(() => {
     setHoveredBeatId(null)
@@ -74,16 +263,16 @@ export function ResultsPage() {
       return
     }
 
-    setPlayheadTime(0)
-    const durationSec = Math.max(result.summary.durationSec, 1)
+    setPlayheadTime(playbackStart)
+    const durationSec = Math.max(playbackEnd - playbackStart, 0.2)
     const startedAt = Date.now()
     const timer = window.setInterval(() => {
       const elapsedSec = ((Date.now() - startedAt) / 1000) % durationSec
-      setPlayheadTime(elapsedSec)
+      setPlayheadTime(playbackStart + elapsedSec)
     }, 80)
 
     return () => window.clearInterval(timer)
-  }, [result?.taskId, result?.summary.durationSec])
+  }, [playbackEnd, playbackStart, result])
 
   if (!result) {
     return (
@@ -115,18 +304,326 @@ export function ResultsPage() {
     )
   }
 
+  const stableResult = result
   const displayTitle = isDevMode
-    ? result.source.title
-    : getReadableVideoTitle(result.source.title, result.summary.style, 'result')
-  const hoveredBeat = hoveredBeatId ? result.beats.find((beat) => beat.id === hoveredBeatId) ?? null : null
-  const playheadBeat = findClosestBeat(result.beats, playheadTime)
+    ? stableResult.source.title
+    : getReadableVideoTitle(stableResult.source.title, stableResult.summary.style, 'result')
+  const beatStep = 60 / stableResult.summary.bpm
+  const hoveredBeat = hoveredBeatId ? stableResult.beats.find((beat) => beat.id === hoveredBeatId) ?? null : null
+  const playheadBeat = findClosestBeat(stableResult.beats, playheadTime)
   const displayBeat = hoveredBeat ?? playheadBeat
   const highlightedSegment = highlightedSegmentId
-    ? result.segments.find((segment) => segment.id === highlightedSegmentId) ?? null
+    ? segments.find((segment) => segment.id === highlightedSegmentId) ?? null
     : null
-  const playheadSegment = findSegmentForTime(result.segments, playheadTime)
-  const displaySegment = highlightedSegment ?? playheadSegment
-  const tooltipSegment = displayBeat ? findSegmentForTime(result.segments, displayBeat.timeSec) : null
+  const selectedSegment = primarySelectedSegment
+  const playheadSegment = findSegmentForTime(segments, playheadTime)
+  const displaySegment = highlightedSegment ?? selectedSegment ?? playheadSegment
+  const focusSegment = selectedSegment ?? highlightedSegment ?? playheadSegment
+  const tooltipSegment = displayBeat ? findSegmentForTime(segments, displayBeat.timeSec) : null
+  const currentAsset =
+    stableResult.viewAssets[playheadTime > stableResult.summary.durationSec / 2 ? 1 : 0] ??
+    stableResult.viewAssets[0]
+  const previewScopeLabel =
+    selectedSegment ? '当前循环范围：主修片段' : '当前循环范围：整支视频'
+  const previewScopeDetail =
+    !selectedSegment
+      ? '这块大预览代表整支视频；底部信息条只是在告诉你当前游标落在哪个片段。'
+      : '大预览仍然代表整支视频，但当前游标只会跟随你当前点击选中的主片段。'
+
+  function setHoveredSegment(segmentId: string | null) {
+    setHighlightedSegmentId(segmentId)
+  }
+
+  function selectSegment(segmentId: string) {
+    const target = segments.find((segment) => segment.id === segmentId) ?? null
+
+    setHighlightedSegmentId(segmentId)
+    setSelectedSegmentIds((current) => {
+      const withoutCurrent = current.filter((id) => id !== segmentId)
+      return [segmentId, ...withoutCurrent].slice(0, 2)
+    })
+
+    if (target) {
+      setPlayheadTime(target.startSec)
+      setToolMessage(`已定位到 ${target.title} 开头；继续点第二个片段即可准备合并。`)
+    }
+  }
+
+  function setSegmentChecked(segmentId: string, checked: boolean) {
+    const target = segments.find((segment) => segment.id === segmentId) ?? null
+
+    setSelectedSegmentIds((current) => {
+      if (!checked) {
+        return current.filter((id) => id !== segmentId)
+      }
+
+      if (current.includes(segmentId)) {
+        return current
+      }
+
+      if (current.length === 0) {
+        return [segmentId]
+      }
+
+      if (current.length === 1) {
+        return [...current, segmentId]
+      }
+
+      return [current[0], segmentId]
+    })
+
+    if (checked && target) {
+      setHighlightedSegmentId(segmentId)
+      setPlayheadTime(target.startSec)
+
+      setToolMessage(
+        selectedSegmentIds.length === 0
+          ? `已勾选 ${target.title}，当前会从它的开头开始循环。`
+          : `已把 ${target.title} 加入修正队列；右侧可继续合并或微调。`,
+      )
+      return
+    }
+
+    if (!checked && target) {
+      setToolMessage(`已取消勾选 ${target.title}。`)
+    }
+  }
+
+  function removeSelectedSegment(segmentId: string) {
+    setSelectedSegmentIds((current) => {
+      const next = current.filter((id) => id !== segmentId)
+
+      if (highlightedSegmentId === segmentId) {
+        setHighlightedSegmentId(next[0] ?? null)
+      }
+
+      return next
+    })
+    setToolMessage('已从当前修正队列中移除该片段。')
+  }
+
+  function handleSegmentKeyDown(event: ReactKeyboardEvent<HTMLElement>, segmentId: string) {
+    if (event.key !== 'Enter' && event.key !== ' ') {
+      return
+    }
+
+    event.preventDefault()
+    selectSegment(segmentId)
+  }
+
+  function updateSegmentBoundary(segmentId: string, side: BoundarySide, nextValue: number, message: string) {
+    setSegments((current) => {
+      const index = current.findIndex((segment) => segment.id === segmentId)
+
+      if (index === -1) {
+        return current
+      }
+
+      const minDuration = 0.8
+      const next = current.map((segment) => ({ ...segment }))
+      const target = next[index]
+      const previous = next[index - 1] ?? null
+      const following = next[index + 1] ?? null
+
+      const lowerBound =
+        side === 'start'
+          ? Math.max(previous ? previous.startSec + minDuration : 0, 0)
+          : target.startSec + minDuration
+      const upperBound =
+        side === 'start'
+          ? target.endSec - minDuration
+          : Math.min(following ? following.endSec - minDuration : stableResult.summary.durationSec, stableResult.summary.durationSec)
+      const clamped = Number(Math.min(Math.max(nextValue, lowerBound), upperBound).toFixed(1))
+
+      if (side === 'start') {
+        target.startSec = clamped
+
+        if (previous) {
+          previous.endSec = clamped
+        }
+      } else {
+        target.endSec = clamped
+
+        if (following) {
+          following.startSec = clamped
+        }
+      }
+
+      return normalizeSegments(next)
+    })
+    setToolMessage(message)
+  }
+
+  function handleBoundaryNudge(side: BoundarySide, direction: -1 | 1) {
+    if (!selectedSegment) {
+      setToolMessage('先选中一个主修片段，再做开始/结束边界微调。')
+      return
+    }
+
+    const delta = beatStep * direction
+    const targetValue = side === 'start' ? selectedSegment.startSec + delta : selectedSegment.endSec + delta
+    const directionLabel = direction < 0 ? '向前' : '向后'
+    const sideLabel = side === 'start' ? '开始' : '结束'
+
+    updateSegmentBoundary(
+      selectedSegment.id,
+      side,
+      targetValue,
+      `已将 ${selectedSegment.title} 的${sideLabel}边界${directionLabel}微调 1 拍。`,
+    )
+  }
+
+  function handleBoundaryMicroNudge(side: BoundarySide, direction: -1 | 1) {
+    if (!selectedSegment) {
+      setToolMessage('先选中一个主修片段，再做精细秒级微调。')
+      return
+    }
+
+    const delta = 0.1 * direction
+    const targetValue = side === 'start' ? selectedSegment.startSec + delta : selectedSegment.endSec + delta
+    const directionLabel = direction < 0 ? '向前' : '向后'
+    const sideLabel = side === 'start' ? '开始' : '结束'
+
+    updateSegmentBoundary(
+      selectedSegment.id,
+      side,
+      targetValue,
+      `已将 ${selectedSegment.title} 的${sideLabel}边界${directionLabel}微调 0.1 秒。`,
+    )
+  }
+
+  function handleBoundarySnapToPlayhead(side: BoundarySide) {
+    if (!selectedSegment) {
+      setToolMessage('先选中一个主修片段，再把边界吸附到当前游标。')
+      return
+    }
+
+    const sideLabel = side === 'start' ? '开始' : '结束'
+    updateSegmentBoundary(
+      selectedSegment.id,
+      side,
+      playheadTime,
+      `已将 ${selectedSegment.title} 的${sideLabel}边界吸附到当前游标。`,
+    )
+  }
+
+  function handleBoundaryInput(side: BoundarySide, value: string) {
+    if (!selectedSegment) {
+      return
+    }
+
+    const parsed = Number(value)
+
+    if (Number.isNaN(parsed)) {
+      return
+    }
+
+    const sideLabel = side === 'start' ? '开始' : '结束'
+
+    updateSegmentBoundary(
+      selectedSegment.id,
+      side,
+      parsed,
+      `已直接修改 ${selectedSegment.title} 的${sideLabel}边界为 ${parsed.toFixed(1)} 秒。`,
+    )
+  }
+
+  function handleSplitSegment() {
+    const target = focusSegment
+
+    if (!target) {
+      setToolMessage('先选中一个片段，再决定从当前游标处拆分。')
+      return
+    }
+
+    const minGap = 0.8
+    const splitTime = Number(
+      Math.min(Math.max(playheadTime, target.startSec + minGap), target.endSec - minGap).toFixed(1),
+    )
+
+    if (splitTime <= target.startSec || splitTime >= target.endSec) {
+      setToolMessage('当前游标太靠近片段边界，暂时不适合拆分。')
+      return
+    }
+
+    setSegments((current) => {
+      const next = current.flatMap((segment) =>
+        segment.id === target.id ? buildSplitSegments(segment, splitTime, Date.now().toString(36)) : [segment],
+      )
+      const normalized = normalizeSegments(next)
+      const nextActiveId = findFirstSegmentIdAtTime(normalized, splitTime) ?? normalized[0]?.id ?? null
+
+      setSelectedSegmentIds(nextActiveId ? [nextActiveId] : [])
+      setHighlightedSegmentId(nextActiveId)
+      return normalized
+    })
+    setToolMessage(`已在 ${formatSeconds(splitTime)} 附近拆分当前片段，你可以继续看节拍和列表是否更顺手。`)
+  }
+
+  function handleMergeSegments() {
+    if (!canMergeSegments(segments, selectedSegmentIds)) {
+      setToolMessage('合并需要先选中两个相邻片段。')
+      return
+    }
+
+    setSegments((current) => {
+      const ordered = current.filter((segment) => selectedSegmentIds.includes(segment.id))
+      const merged: EditableSegment = {
+        ...ordered[0],
+        id: `${ordered[0].id}--merged-${Date.now().toString(36)}`,
+        startSec: ordered[0].startSec,
+        endSec: ordered[1].endSec,
+        confidence: Number(((ordered[0].confidence + ordered[1].confidence) / 2).toFixed(2)),
+        focus: Array.from(new Set([...ordered[0].focus, ...ordered[1].focus])).slice(0, 4),
+        cue: `${ordered[0].cue} 同时保留 ${ordered[1].title} 的重拍与方向变化。`,
+        sourceSegmentIds: Array.from(new Set([...ordered[0].sourceSegmentIds, ...ordered[1].sourceSegmentIds])),
+      }
+
+      const next = current.filter((segment) => !selectedSegmentIds.includes(segment.id))
+      const normalized = normalizeSegments([...next, merged])
+      setSelectedSegmentIds([merged.id])
+      setHighlightedSegmentId(merged.id)
+      return normalized
+    })
+    setToolMessage('已合并相邻片段，建议重点检查新的计数方式和动作提示是否还合理。')
+  }
+
+  function handleSnapToBeat() {
+    setSegments((current) => {
+      if (current.length < 2) {
+        return current
+      }
+
+      const next = current.map((segment) => ({ ...segment }))
+
+      for (let index = 0; index < next.length - 1; index += 1) {
+        const currentSegment = next[index]
+        const followingSegment = next[index + 1]
+        const nearestBeat = findClosestBeat(stableResult.beats, currentSegment.endSec)
+        const minBoundary = currentSegment.startSec + 0.8
+        const maxBoundary = followingSegment.endSec - 0.8
+
+        if (!nearestBeat || maxBoundary <= minBoundary) {
+          continue
+        }
+
+        const snapped = Number(Math.min(Math.max(nearestBeat.timeSec, minBoundary), maxBoundary).toFixed(1))
+        currentSegment.endSec = snapped
+        followingSegment.startSec = snapped
+      }
+
+      return normalizeSegments(next)
+    })
+    setToolMessage('已把片段边界吸附到最近拍点，适合快速复核 AI 的第一轮切分。')
+  }
+
+  function handleResetCorrections() {
+    setSegments(seedEditableSegments(stableResult.segments))
+    setCountMode('beats')
+    setSelectedSegmentIds([])
+    setHighlightedSegmentId(null)
+    setToolMessage('已回到 AI 初始结果，你可以重新选择片段继续修正。')
+  }
 
   return (
     <PageFrame
@@ -141,44 +638,104 @@ export function ResultsPage() {
           }
           tag={isDevMode ? 'Schema Locked' : undefined}
           asideTitle={displayTitle}
-          asideText={`来自 ${result.source.inputUrl}，共生成 ${result.summary.segmentCount} 个学习片段与 ${result.summary.beatCount} 个拍点。`}
+          asideText={`来自 ${stableResult.source.inputUrl}，当前展示 ${segments.length} 个学习片段与 ${stableResult.summary.beatCount} 个拍点。`}
         />
       }
     >
       <div className={styles.layout}>
         <section className={styles.previewCard}>
-          <div className={styles.previewMain}>
-            <span className={styles.panelKicker}>Source Video</span>
-            <h3 className={styles.previewTitle}>{displayTitle}</h3>
-            <p className={styles.previewText}>
-              输入视频已经被重构为可学习对象：节拍、片段边界、视角资源和动作拆解全部从这条输入派生。
-            </p>
+          <div className={styles.previewColumn}>
+            <div className={styles.previewMain}>
+              <span className={styles.panelKicker}>Source Video</span>
+              <h3 className={styles.previewTitle}>{displayTitle}</h3>
+              <p className={styles.previewText}>
+                输入视频已经被重构为可学习对象：节拍、片段边界、视角资源和动作拆解全部从这条输入派生。
+              </p>
 
-            <div className={styles.metaRow}>
-              <span>{result.summary.style}</span>
-              <span>{result.summary.bpm} BPM</span>
-              <span>{formatSeconds(result.summary.durationSec)}</span>
-              <span>平均置信度 {Math.round(result.summary.confidenceAverage * 100)}%</span>
+              <div className={styles.metaRow}>
+                <span>{stableResult.summary.style}</span>
+                <span>{stableResult.summary.bpm} BPM</span>
+                <span>{formatSeconds(stableResult.summary.durationSec)}</span>
+                <span>平均置信度 {Math.round(stableResult.summary.confidenceAverage * 100)}%</span>
+              </div>
+            </div>
+
+            <div className={styles.previewViewport}>
+              <div className={styles.previewStage}>
+                <div className={styles.previewStageGlow} aria-hidden="true" />
+                <div className={styles.previewScopeBadge}>{previewScopeLabel}</div>
+                <div className={styles.previewStageContent}>
+                  <div className={styles.previewStageHeader}>
+                    <span>{currentAsset?.label ?? '原视频'}</span>
+                    <strong>{focusSegment?.title ?? '等待片段定位'}</strong>
+                  </div>
+                  <small className={styles.previewStageHint}>{previewScopeDetail}</small>
+                  <p>
+                    {focusSegment
+                      ? `${formatSeconds(focusSegment.startSec)} - ${formatSeconds(focusSegment.endSec)} · ${countLabelForSegment(
+                          focusSegment,
+                          stableResult.beats,
+                          countMode,
+                        )}`
+                      : '游标会循环经过整条视频，帮助你快速看到当前聚焦在哪个片段。'}
+                  </p>
+                </div>
+                <div
+                  className={styles.previewPlayline}
+                  style={{ left: `${(playheadTime / stableResult.summary.durationSec) * 100}%` }}
+                  aria-hidden="true"
+                />
+              </div>
+
+              <div className={styles.previewCueRow}>
+                {segments.map((segment) => (
+                  <button
+                    key={segment.id}
+                    type="button"
+                    className={`${styles.previewCueChip} ${
+                      focusSegment?.id === segment.id ? styles.previewCueChipActive : ''
+                    }`}
+                    onClick={() => selectSegment(segment.id)}
+                  >
+                    <strong>{segment.title}</strong>
+                    <span>{countLabelForSegment(segment, stableResult.beats, countMode)}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div className={styles.summaryGrid}>
-            <article className={styles.metricCard}>
-              <strong>{result.summary.segmentCount}</strong>
-              <span>学习片段</span>
-            </article>
-            <article className={styles.metricCard}>
-              <strong>{result.summary.beatCount}</strong>
-              <span>节拍节点</span>
-            </article>
-            <article className={styles.metricCard}>
-              <strong>{result.viewAssets.length}</strong>
-              <span>视角资源位</span>
-            </article>
-            <article className={styles.metricCard}>
-              <strong>{result.breakdowns.length}</strong>
-              <span>动作拆解卡</span>
-            </article>
+          <div className={styles.previewSidebar}>
+            <div className={styles.summaryGrid}>
+              <article className={styles.metricCard}>
+                <strong>{segments.length}</strong>
+                <span>当前片段</span>
+              </article>
+              <article className={styles.metricCard}>
+                <strong>{stableResult.summary.beatCount}</strong>
+                <span>节拍节点</span>
+              </article>
+              <article className={styles.metricCard}>
+                <strong>{stableResult.viewAssets.length}</strong>
+                <span>跟练视角</span>
+              </article>
+              <article className={styles.metricCard}>
+                <strong>{stableResult.breakdowns.length}</strong>
+                <span>动作拆解卡</span>
+              </article>
+            </div>
+
+            <div className={styles.focusPanel}>
+              <span className={styles.panelKicker}>Count Mode</span>
+              <div className={styles.countBadgeRow}>
+                <span className={styles.countBadgeActive}>当前计数：{countModeLabel(countMode)}</span>
+              </div>
+              <div className={styles.focusTags}>
+                {stableResult.summary.focusAreas.map((focus) => (
+                  <span key={focus}>{focus}</span>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
@@ -210,6 +767,7 @@ export function ResultsPage() {
               <span className={`${styles.legendSwatch} ${styles.legendPlayhead}`} aria-hidden="true" />
               当前游标
             </span>
+            <span className={styles.legendItem}>当前计数：{countModeLabel(countMode)}</span>
           </div>
 
           <div className={styles.beatInsightRow}>
@@ -219,11 +777,15 @@ export function ResultsPage() {
               <p>{displayBeat ? emphasisLabel(displayBeat.emphasis) : '等待节拍数据'}</p>
             </div>
             <div className={styles.beatInsightCard}>
-              <span>{highlightedSegment ? '高亮片段' : '当前片段'}</span>
+              <span>{highlightedSegment ? '高亮片段' : selectedSegment ? '已选片段' : '当前片段'}</span>
               <strong>{displaySegment?.title ?? '片段切换中'}</strong>
               <p>
                 {displaySegment
-                  ? `${formatSeconds(displaySegment.startSec)} - ${formatSeconds(displaySegment.endSec)}`
+                  ? `${formatSeconds(displaySegment.startSec)} - ${formatSeconds(displaySegment.endSec)} · ${countLabelForSegment(
+                      displaySegment,
+                      stableResult.beats,
+                      countMode,
+                    )}`
                   : '游标会循环示意当前节奏落在哪个学习片段里。'}
               </p>
             </div>
@@ -234,7 +796,7 @@ export function ResultsPage() {
               {displaySegment ? (
                 <div
                   className={styles.segmentWindow}
-                  style={segmentRange(displaySegment, result.summary.durationSec)}
+                  style={segmentRange(displaySegment, stableResult.summary.durationSec)}
                   aria-hidden="true"
                 >
                   <span className={styles.segmentWindowLabel}>{displaySegment.title}</span>
@@ -243,14 +805,14 @@ export function ResultsPage() {
 
               <div
                 className={styles.playhead}
-                style={{ left: `${(playheadTime / result.summary.durationSec) * 100}%` }}
+                style={{ left: `${(playheadTime / stableResult.summary.durationSec) * 100}%` }}
                 aria-hidden="true"
               >
                 <span className={styles.playheadDot} />
               </div>
 
-              {result.beats.map((beat) => {
-                const beatSegment = findSegmentForTime(result.segments, beat.timeSec)
+              {stableResult.beats.map((beat) => {
+                const beatSegment = findSegmentForTime(segments, beat.timeSec)
                 const isInDisplaySegment = displaySegment ? beatSegment?.id === displaySegment.id : false
                 const isHovered = hoveredBeatId === beat.id
 
@@ -267,7 +829,7 @@ export function ResultsPage() {
                     } ${displaySegment ? (isInDisplaySegment ? styles.beatRelated : styles.beatDimmed) : ''} ${
                       isHovered ? styles.beatActive : ''
                     }`}
-                    style={{ left: `${(beat.timeSec / result.summary.durationSec) * 100}%` }}
+                    style={{ left: `${(beat.timeSec / stableResult.summary.durationSec) * 100}%` }}
                     title={`${formatSeconds(beat.timeSec)} · ${emphasisLabel(beat.emphasis)}`}
                     aria-label={`${formatSeconds(beat.timeSec)}，${emphasisLabel(beat.emphasis)}`}
                     onMouseEnter={() => setHoveredBeatId(beat.id)}
@@ -281,7 +843,7 @@ export function ResultsPage() {
               {hoveredBeat ? (
                 <div
                   className={styles.beatTooltip}
-                  style={{ left: `${(hoveredBeat.timeSec / result.summary.durationSec) * 100}%` }}
+                  style={{ left: `${(hoveredBeat.timeSec / stableResult.summary.durationSec) * 100}%` }}
                   role="status"
                 >
                   <strong>{formatSeconds(hoveredBeat.timeSec)}</strong>
@@ -311,23 +873,45 @@ export function ResultsPage() {
             </div>
 
             <div className={styles.segmentRail}>
-              {result.segments.map((segment) => (
+              {segments.map((segment) => (
                 <article
                   key={segment.id}
+                  role="button"
+                  aria-pressed={selectedSegmentIds.includes(segment.id)}
                   className={`${styles.segmentBlock} ${styles[`segment${segment.energy}`]} ${
                     displaySegment?.id === segment.id ? styles.segmentBlockActive : ''
-                  }`}
-                  style={{ width: segmentWidth(segment, result.summary.durationSec) }}
+                  } ${selectedSegmentIds.includes(segment.id) ? styles.segmentBlockSelected : ''}`}
                   tabIndex={0}
-                  onMouseEnter={() => setHighlightedSegmentId(segment.id)}
-                  onMouseLeave={() => setHighlightedSegmentId(null)}
-                  onFocus={() => setHighlightedSegmentId(segment.id)}
-                  onBlur={() => setHighlightedSegmentId(null)}
+                  onClick={() => selectSegment(segment.id)}
+                  onMouseEnter={() => setHoveredSegment(segment.id)}
+                  onMouseLeave={() => setHoveredSegment(null)}
+                  onFocus={() => setHoveredSegment(segment.id)}
+                  onBlur={() => setHoveredSegment(null)}
+                  onKeyDown={(event) => handleSegmentKeyDown(event, segment.id)}
                 >
-                  <strong>{segment.title}</strong>
-                  <span>
-                    {formatSeconds(segment.startSec)} - {formatSeconds(segment.endSec)}
-                  </span>
+                  <button
+                    type="button"
+                    className={`${styles.segmentCheck} ${
+                      selectedSegmentIds.includes(segment.id) ? styles.segmentCheckActive : ''
+                    }`}
+                    aria-label={`${selectedSegmentIds.includes(segment.id) ? '取消勾选' : '勾选'} ${segment.title}`}
+                    aria-pressed={selectedSegmentIds.includes(segment.id)}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      setSegmentChecked(segment.id, !selectedSegmentIds.includes(segment.id))
+                    }}
+                  >
+                    <span className={styles.segmentCheckBox} aria-hidden="true">
+                      {selectedSegmentIds.includes(segment.id) ? '✓' : ''}
+                    </span>
+                  </button>
+                  <div className={styles.segmentRowMain}>
+                    <strong>{segment.title}</strong>
+                    <span className={styles.segmentRowRange}>
+                      {formatSeconds(segment.startSec)} - {formatSeconds(segment.endSec)}
+                    </span>
+                  </div>
+                  <small>{countLabelForSegment(segment, stableResult.beats, countMode)}</small>
                 </article>
               ))}
             </div>
@@ -336,21 +920,200 @@ export function ResultsPage() {
           <aside className={styles.toolsCard}>
             <div className={styles.sectionHead}>
               <div>
-                <span className={styles.panelKicker}>Review Notes</span>
-                <h3 className={styles.sectionTitle}>修正与低置信度提示</h3>
+                <span className={styles.panelKicker}>Correction Tools</span>
+                <h3 className={styles.sectionTitle}>修正工具栏</h3>
               </div>
             </div>
 
-            <div className={styles.noteList}>
-              {result.lowConfidenceNotes.length === 0 ? (
-                <div className={styles.noteItem}>当前片段置信度整体稳定，可直接进入练习工作台。</div>
-              ) : (
-                result.lowConfidenceNotes.map((note) => (
-                  <div key={note} className={styles.noteItem}>
-                    {note}
+            <div className={styles.toolsLayout}>
+              <div className={styles.toolPair}>
+                <div className={`${styles.toolGroup} ${styles.toolGroupPanel}`}>
+                  <span className={styles.toolLabel}>已选片段</span>
+                  {selectedSegments.length > 0 ? (
+                    <div className={styles.selectedSegmentList}>
+                      {selectedSegments.map((segment, index) => (
+                        <div key={segment.id} className={styles.selectedSegmentItem}>
+                          <button type="button" className={styles.selectedSegmentMain} onClick={() => selectSegment(segment.id)}>
+                            <strong>{index === 0 ? `主修 ${segment.title}` : `候选 ${segment.title}`}</strong>
+                            <span>
+                              {formatSeconds(segment.startSec)} - {formatSeconds(segment.endSec)} ·{' '}
+                              {countLabelForSegment(segment, stableResult.beats, countMode)}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.selectedSegmentRemove}
+                            onClick={() => removeSelectedSegment(segment.id)}
+                            aria-label={`移除 ${segment.title}`}
+                          >
+                            移除
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className={styles.emptyHint}>点击时间轴或片段卡片，先选中一个片段开始修正。</div>
+                  )}
+                </div>
+
+                <div className={`${styles.toolGroup} ${styles.toolGroupPanel}`}>
+                  <span className={styles.toolLabel}>计数方式</span>
+                  <div className={styles.toggleRow}>
+                    {(['beats', 'eight-count', 'phrases'] as CountMode[]).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        className={`${styles.toggleButton} ${countMode === mode ? styles.toggleButtonActive : ''}`}
+                        onClick={() => {
+                          setCountMode(mode)
+                          setToolMessage(`已切换为 ${countModeLabel(mode)} 视图，方便你用不同方式复核当前切分。`)
+                        }}
+                      >
+                        {countModeLabel(mode)}
+                      </button>
+                    ))}
                   </div>
-                ))
-              )}
+                </div>
+              </div>
+
+              {selectedSegment ? (
+                <div className={styles.toolGroup}>
+                  <span className={styles.toolLabel}>边界微调</span>
+                  <div className={styles.boundaryCard}>
+                    <div className={styles.boundaryHeader}>
+                      <strong>{selectedSegment.title}</strong>
+                      <span className={styles.boundaryMeta}>
+                        {formatSeconds(selectedSegment.startSec)} - {formatSeconds(selectedSegment.endSec)} ·{' '}
+                        {countLabelForSegment(selectedSegment, stableResult.beats, countMode)}
+                      </span>
+                    </div>
+
+                    <div className={styles.boundaryGrid}>
+                      <div className={styles.boundaryRow}>
+                        <span>开始边界</span>
+                        <div className={styles.boundaryValueRow}>
+                          <span className={styles.boundaryValueLabel}>{formatPreciseSeconds(selectedSegment.startSec)}</span>
+                          <input
+                            className={styles.boundaryValueInput}
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            max={selectedSegment.endSec - 0.8}
+                            value={selectedSegment.startSec.toFixed(1)}
+                            onChange={(event) => handleBoundaryInput('start', event.target.value)}
+                          />
+                        </div>
+                        <div className={styles.boundaryActions}>
+                          <button
+                            type="button"
+                            className={styles.miniActionButton}
+                            onClick={() => handleBoundaryMicroNudge('start', -1)}
+                          >
+                            -0.1s
+                          </button>
+                          <button type="button" className={styles.miniActionButton} onClick={() => handleBoundaryNudge('start', -1)}>
+                            -1拍
+                          </button>
+                          <button type="button" className={styles.miniActionButton} onClick={() => handleBoundarySnapToPlayhead('start')}>
+                            对齐游标
+                          </button>
+                          <button type="button" className={styles.miniActionButton} onClick={() => handleBoundaryNudge('start', 1)}>
+                            +1拍
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.miniActionButton}
+                            onClick={() => handleBoundaryMicroNudge('start', 1)}
+                          >
+                            +0.1s
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className={styles.boundaryRow}>
+                        <span>结束边界</span>
+                        <div className={styles.boundaryValueRow}>
+                          <span className={styles.boundaryValueLabel}>{formatPreciseSeconds(selectedSegment.endSec)}</span>
+                          <input
+                            className={styles.boundaryValueInput}
+                            type="number"
+                            step="0.1"
+                            min={selectedSegment.startSec + 0.8}
+                            max={stableResult.summary.durationSec}
+                            value={selectedSegment.endSec.toFixed(1)}
+                            onChange={(event) => handleBoundaryInput('end', event.target.value)}
+                          />
+                        </div>
+                        <div className={styles.boundaryActions}>
+                          <button
+                            type="button"
+                            className={styles.miniActionButton}
+                            onClick={() => handleBoundaryMicroNudge('end', -1)}
+                          >
+                            -0.1s
+                          </button>
+                          <button type="button" className={styles.miniActionButton} onClick={() => handleBoundaryNudge('end', -1)}>
+                            -1拍
+                          </button>
+                          <button type="button" className={styles.miniActionButton} onClick={() => handleBoundarySnapToPlayhead('end')}>
+                            对齐游标
+                          </button>
+                          <button type="button" className={styles.miniActionButton} onClick={() => handleBoundaryNudge('end', 1)}>
+                            +1拍
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.miniActionButton}
+                            onClick={() => handleBoundaryMicroNudge('end', 1)}
+                          >
+                            +0.1s
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
+              <div className={styles.toolStatus}>
+                <strong>当前修正状态</strong>
+                <p>{toolMessage}</p>
+              </div>
+
+              <div className={`${styles.toolPair} ${styles.correctionNotePair}`}>
+                <div className={`${styles.toolGroup} ${styles.toolGroupPanel}`}>
+                  <span className={styles.toolLabel}>片段修正</span>
+                  <div className={styles.actionGrid}>
+                    <button type="button" className={styles.actionButton} onClick={handleSplitSegment}>
+                      拆分当前片段
+                    </button>
+                    <button type="button" className={styles.actionButton} onClick={handleMergeSegments}>
+                      合并已选片段
+                    </button>
+                    <button type="button" className={styles.actionButton} onClick={handleSnapToBeat}>
+                      吸附到最近拍点
+                    </button>
+                    <button type="button" className={styles.actionButtonGhost} onClick={handleResetCorrections}>
+                      回到 AI 初始结果
+                    </button>
+                  </div>
+                </div>
+
+                <div className={`${styles.toolGroup} ${styles.toolGroupPanel}`}>
+                  <span className={styles.toolLabel}>低置信度提示</span>
+                  <div className={styles.noteList}>
+                    {stableResult.lowConfidenceNotes.length === 0 ? (
+                      <div className={styles.noteItem}>当前片段置信度整体稳定，可直接进入练习工作台。</div>
+                    ) : (
+                      stableResult.lowConfidenceNotes.map((note) => (
+                        <div key={note} className={styles.noteItem}>
+                          {note}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           </aside>
         </section>
@@ -358,22 +1121,26 @@ export function ResultsPage() {
         <section className={styles.assetsCard}>
           <div className={styles.sectionHead}>
             <div>
-              <span className={styles.panelKicker}>View Assets</span>
-              <h3 className={styles.sectionTitle}>视角资源位</h3>
+              <span className={styles.panelKicker}>Practice Views</span>
+              <h3 className={styles.sectionTitle}>选择跟练视角</h3>
             </div>
             <span className={styles.sectionMeta}>
-              {isDevMode ? '为后续 A/B 双视频槽位预留资源入口' : '这里会放不同视角，帮助你更容易看清动作线路和方向。'}
+              先看原动作，再用正面拆解细节，最后切到背面视角跟跳。
             </span>
           </div>
 
           <div className={styles.assetGrid}>
-            {result.viewAssets.map((asset) => (
-              <article key={asset.id} className={styles.assetCard}>
-                <strong>{asset.label}</strong>
-                <span>{asset.kind}</span>
-                <p>{asset.note}</p>
-              </article>
-            ))}
+            {stableResult.viewAssets.map((asset) => {
+              const copy = viewAssetCopy[asset.kind]
+
+              return (
+                <article key={asset.id} className={styles.assetCard}>
+                  <strong>{copy.label}</strong>
+                  <span>{copy.benefit}</span>
+                  <p>{copy.note}</p>
+                </article>
+              )
+            })}
           </div>
         </section>
 
@@ -389,18 +1156,24 @@ export function ResultsPage() {
           </div>
 
           <div className={styles.segmentList}>
-            {result.segments.map((segment) => {
-              const breakdown = breakdownBySegment(result.breakdowns, segment.id)
+            {segments.map((segment) => {
+              const breakdown = combineBreakdowns(stableResult.breakdowns, segment)
 
               return (
                 <article
                   key={segment.id}
-                  className={`${styles.segmentCard} ${displaySegment?.id === segment.id ? styles.segmentCardActive : ''}`}
+                  role="button"
+                  aria-pressed={selectedSegmentIds.includes(segment.id)}
+                  className={`${styles.segmentCard} ${displaySegment?.id === segment.id ? styles.segmentCardActive : ''} ${
+                    selectedSegmentIds.includes(segment.id) ? styles.segmentCardSelected : ''
+                  }`}
                   tabIndex={0}
-                  onMouseEnter={() => setHighlightedSegmentId(segment.id)}
-                  onMouseLeave={() => setHighlightedSegmentId(null)}
-                  onFocus={() => setHighlightedSegmentId(segment.id)}
-                  onBlur={() => setHighlightedSegmentId(null)}
+                  onClick={() => selectSegment(segment.id)}
+                  onMouseEnter={() => setHoveredSegment(segment.id)}
+                  onMouseLeave={() => setHoveredSegment(null)}
+                  onFocus={() => setHoveredSegment(segment.id)}
+                  onBlur={() => setHoveredSegment(null)}
+                  onKeyDown={(event) => handleSegmentKeyDown(event, segment.id)}
                 >
                   <header className={styles.segmentHeader}>
                     <div>
@@ -409,6 +1182,9 @@ export function ResultsPage() {
                         {formatSeconds(segment.startSec)} - {formatSeconds(segment.endSec)} · 置信度{' '}
                         {Math.round(segment.confidence * 100)}%
                       </p>
+                      <small className={styles.segmentMetaDetail}>
+                        {countLabelForSegment(segment, stableResult.beats, countMode)} · 来源 {segment.sourceSegmentIds.length} 段
+                      </small>
                     </div>
                     <div className={styles.focusTags}>
                       {segment.focus.map((focus) => (
@@ -462,7 +1238,7 @@ export function ResultsPage() {
           </div>
 
           <div className={styles.pipelineList}>
-            {result.pipeline.map((stage) => (
+            {stableResult.pipeline.map((stage) => (
               <article key={stage.id} className={styles.pipelineItem}>
                 <div className={styles.pipelineStatus} />
                 <div>

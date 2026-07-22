@@ -25,13 +25,13 @@ export function WorkspacePage() {
           title="四栏练习工作台"
           description={
             isDevMode
-              ? 'Step 5 已将 ParseResult 的片段、视角资源与动作拆解映射到同一个响应式工作台，播放联动留待 Step 6。'
+              ? 'Step 6 已把片段、双视角、慢速播放、循环策略和动作提示收束为同一套练习状态。'
               : '选定片段，同时对照原视频、背面跟练和简化动作提示，先把一段练清楚。'
           }
-          tag={isDevMode ? 'Step 5 Ready' : undefined}
-          asideTitle="一个页面，四种信息"
-          asideText="片段队列、A/B 视频、动作拆解和练习控制条已同时成立。"
-          asideSteps={['选一个解析片段', '对照两个独立视角', '按动作口令逐步理解']}
+          tag={isDevMode ? 'Step 6 Interactive' : undefined}
+          asideTitle="从观看进入跟练"
+          asideText="两个视角共用同一播放进度，切片段、切视角、改倍速时，动作提示会同步更新。"
+          asideSteps={['选择或勾选练习片段', '切换 A/B 独立视角', '用 0.75× 慢速循环跟练']}
         />
       }
     >

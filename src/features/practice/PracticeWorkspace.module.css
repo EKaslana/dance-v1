@@ -30,6 +30,12 @@
   line-height: 1.15;
 }
 
+.sessionStatus {
+  margin: 7px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+}
+
 .summaryList {
   display: flex;
   gap: 8px;
@@ -164,19 +170,37 @@
 
 .segmentLabel {
   display: grid;
-  grid-template-columns: 18px 24px minmax(0, 1fr);
+  grid-template-columns: 18px minmax(0, 1fr);
   gap: 8px;
   align-items: start;
   padding: 11px 10px;
-  cursor: default;
 }
 
-.segmentLabel input {
+.queueToggle {
+  display: grid;
+  place-items: start;
+}
+
+.queueToggle input {
   width: 15px;
   height: 15px;
   margin: 2px 0 0;
   accent-color: var(--accent-pink);
   opacity: 1;
+}
+
+.segmentSelect {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .segmentIndex {
@@ -216,28 +240,38 @@
   gap: 5px;
   margin: 14px 16px 10px;
   padding: 4px;
+  overflow-x: auto;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 11px;
   background: rgba(255, 255, 255, 0.025);
 }
 
-.modeTabs span {
+.modeTabs button {
   flex: 1;
+  min-width: max-content;
   padding: 6px 8px;
+  border: 0;
   border-radius: 8px;
+  background: transparent;
   color: var(--text-secondary);
   font-size: 0.72rem;
   text-align: center;
+  cursor: pointer;
 }
 
-.videoPanel[data-tone='pink'] .modeTabs span[data-active='true'] {
+.videoPanel[data-tone='pink'] .modeTabs button[aria-pressed='true'] {
   background: rgba(255, 115, 198, 0.14);
   color: #ffc6e8;
 }
 
-.videoPanel[data-tone='blue'] .modeTabs span[data-active='true'] {
+.videoPanel[data-tone='blue'] .modeTabs button[aria-pressed='true'] {
   background: rgba(104, 184, 255, 0.14);
   color: #c9e6ff;
+}
+
+.videoPanel[data-comparison-active='true'] {
+  border-color: rgba(255, 213, 159, 0.46);
+  box-shadow: inset 0 0 0 1px rgba(255, 213, 159, 0.12);
 }
 
 .videoStage {
@@ -278,6 +312,19 @@
   width: 92px;
   height: 208px;
   transform: translate(-50%, -50%);
+  transition: transform 220ms ease;
+}
+
+.videoStage[data-mirrored='true'] .figure {
+  transform: translate(-50%, -50%) scaleX(-1);
+}
+
+.videoStage[data-playing='true'] .figure {
+  animation: practice-pulse 1.6s ease-in-out infinite;
+}
+
+.videoStage[data-playing='true'][data-mirrored='true'] .figure {
+  animation-name: practice-pulse-mirrored;
 }
 
 .figureHead,
@@ -354,6 +401,14 @@
   color: var(--text-primary);
   opacity: 1;
   transform: translate(-50%, -50%);
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+
+.playButton:hover {
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(18, 15, 36, 0.92);
+  transform: translate(-50%, -50%) scale(1.05);
 }
 
 .playButton span {
@@ -390,6 +445,56 @@
   white-space: nowrap;
 }
 
+.stageProgress {
+  position: absolute;
+  right: 10px;
+  bottom: 58px;
+  left: 10px;
+  width: calc(100% - 20px);
+  height: 3px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  appearance: none;
+}
+
+.stageProgress::-webkit-progress-bar {
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.stageProgress::-webkit-progress-value {
+  border-radius: inherit;
+  background: currentColor;
+}
+
+.stageProgress::-moz-progress-bar {
+  border-radius: inherit;
+  background: currentColor;
+}
+
+.videoPanel[data-tone='pink'] .stageProgress {
+  color: var(--accent-pink);
+}
+
+.videoPanel[data-tone='blue'] .stageProgress {
+  color: var(--accent-blue);
+}
+
+.directionBadge {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  max-width: 54%;
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(7, 6, 18, 0.72);
+  color: var(--text-secondary);
+  font-size: 0.64rem;
+  text-align: right;
+}
+
 .assetNote {
   min-height: 54px;
   margin: 11px 14px 14px;
@@ -400,13 +505,20 @@
 
 .handHint {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   align-items: center;
   margin: 14px 14px 0;
-  padding: 10px;
+}
+
+.handHint div {
+  display: grid;
+  min-height: 72px;
+  gap: 5px;
+  align-content: center;
+  padding: 9px;
   border: 1px solid rgba(104, 184, 255, 0.17);
-  border-radius: 12px;
+  border-radius: 11px;
   background: rgba(104, 184, 255, 0.06);
 }
 
@@ -418,9 +530,7 @@
 .handHint strong {
   overflow: hidden;
   font-size: 0.74rem;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
 }
 
 .breakdownSummary {
@@ -531,7 +641,7 @@
 
 .controlBar {
   display: grid;
-  grid-template-columns: minmax(150px, auto) minmax(120px, 1fr) auto auto;
+  grid-template-columns: minmax(140px, auto) auto minmax(150px, 1fr) minmax(270px, auto);
   gap: 14px;
   align-items: center;
   padding: 13px 14px;
@@ -554,17 +664,62 @@
   font-size: 0.78rem;
 }
 
+.transportGroup {
+  display: flex;
+  gap: 6px;
+}
+
+.primaryControl,
+.restartControl {
+  display: inline-grid;
+  min-width: 38px;
+  min-height: 38px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.primaryControl {
+  min-width: 76px;
+  background: var(--accent-pink);
+  color: #160c1c;
+  font-weight: 700;
+}
+
+.restartControl {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+}
+
+.progressWrap {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) auto;
+  gap: 7px 10px;
+  align-items: center;
+}
+
 .progressTrack {
+  grid-column: 1 / -1;
+  width: 100%;
   height: 4px;
   overflow: hidden;
+  border: 0;
   border-radius: 999px;
+  appearance: none;
+}
+
+.progressTrack::-webkit-progress-bar {
+  border-radius: inherit;
   background: rgba(255, 255, 255, 0.08);
 }
 
-.progressTrack span {
-  display: block;
-  width: 28%;
-  height: 100%;
+.progressTrack::-webkit-progress-value {
+  border-radius: inherit;
+  background: var(--accent-pink);
+}
+
+.progressTrack::-moz-progress-bar {
   border-radius: inherit;
   background: var(--accent-pink);
 }
@@ -576,11 +731,24 @@
   white-space: nowrap;
 }
 
+.controlOptions {
+  display: grid;
+  gap: 7px;
+  justify-items: end;
+}
+
 .controlGroup {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   justify-content: flex-end;
+}
+
+.groupLabel {
+  align-self: center;
+  color: var(--text-secondary);
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
 }
 
 .controlGroup button {
@@ -592,6 +760,24 @@
   color: var(--text-secondary);
   font-size: 0.69rem;
   opacity: 1;
+  cursor: pointer;
+}
+
+.controlGroup button[aria-pressed='true'] {
+  border-color: rgba(255, 115, 198, 0.42);
+  background: rgba(255, 115, 198, 0.13);
+  color: #ffc6e8;
+}
+
+.segmentSelect:focus-visible,
+.queueToggle input:focus-visible,
+.modeTabs button:focus-visible,
+.playButton:focus-visible,
+.primaryControl:focus-visible,
+.restartControl:focus-visible,
+.controlGroup button:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
 }
 
 .emptyState {
@@ -615,11 +801,15 @@
   }
 
   .controlBar {
-    grid-template-columns: minmax(150px, auto) 1fr auto;
+    grid-template-columns: minmax(150px, auto) auto 1fr;
+  }
+
+  .controlOptions {
+    grid-column: 1 / -1;
+    justify-items: start;
   }
 
   .controlGroup {
-    grid-column: 1 / -1;
     justify-content: flex-start;
   }
 }
@@ -656,18 +846,24 @@
     grid-template-columns: 1fr auto;
   }
 
-  .progressTrack {
-    grid-column: 1 / -1;
-    grid-row: 2;
+  .transportGroup {
+    justify-content: flex-end;
   }
 
-  .progressTime {
-    grid-column: 2;
-    grid-row: 1;
+  .progressWrap {
+    grid-column: 1 / -1;
   }
 
-  .controlGroup {
+  .controlOptions {
     grid-column: 1 / -1;
+  }
+
+  .handHint {
+    grid-template-columns: 1fr;
+  }
+
+  .handHint div {
+    min-height: 0;
   }
 }
 
@@ -683,5 +879,26 @@
 
   .controlGroup button {
     flex: 1 1 calc(50% - 6px);
+  }
+}
+
+@keyframes practice-pulse {
+  0%, 100% { transform: translate(-50%, -50%) translateY(0); }
+  50% { transform: translate(-50%, -50%) translateY(-5px); }
+}
+
+@keyframes practice-pulse-mirrored {
+  0%, 100% { transform: translate(-50%, -50%) scaleX(-1) translateY(0); }
+  50% { transform: translate(-50%, -50%) scaleX(-1) translateY(-5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .figure,
+  .playButton {
+    transition: none;
+  }
+
+  .videoStage[data-playing='true'] .figure {
+    animation: none;
   }
 }

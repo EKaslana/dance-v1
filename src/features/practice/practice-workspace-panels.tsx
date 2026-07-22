@@ -253,6 +253,7 @@ type ControlBarProps = {
   currentTimeSec: number
   onTogglePlayback: () => void
   onRestart: () => void
+  onCompleteSegment: () => void
   onPlaybackRateChange: (rate: number) => void
   onPlayModeChange: (mode: PlaybackMode) => void
 }
@@ -272,6 +273,7 @@ export function ControlBar({
   currentTimeSec,
   onTogglePlayback,
   onRestart,
+  onCompleteSegment,
   onPlaybackRateChange,
   onPlayModeChange,
 }: ControlBarProps) {
@@ -286,6 +288,9 @@ export function ControlBar({
           {isPlaying ? '暂停' : '播放'}
         </button>
         <button type="button" className={styles.restartControl} onClick={onRestart} aria-label="从片段开头重新播放">↺</button>
+        <button type="button" className={styles.completeControl} onClick={onCompleteSegment}>
+          完成本段
+        </button>
       </div>
       <div className={styles.progressWrap}>
         <progress className={styles.progressTrack} max="100" value={progressPercent} aria-label="当前片段播放进度" />

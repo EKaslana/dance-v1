@@ -670,7 +670,8 @@
 }
 
 .primaryControl,
-.restartControl {
+.restartControl,
+.completeControl {
   display: inline-grid;
   min-width: 38px;
   min-height: 38px;
@@ -690,6 +691,14 @@
 .restartControl {
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-primary);
+}
+
+.completeControl {
+  min-width: 88px;
+  border-color: rgba(114, 224, 186, 0.34);
+  background: rgba(114, 224, 186, 0.1);
+  color: #bdf5df;
+  font-weight: 700;
 }
 
 .progressWrap {
@@ -775,6 +784,7 @@
 .playButton:focus-visible,
 .primaryControl:focus-visible,
 .restartControl:focus-visible,
+.completeControl:focus-visible,
 .controlGroup button:focus-visible {
   outline: 2px solid var(--accent-blue);
   outline-offset: 2px;
@@ -786,6 +796,60 @@
   border-radius: 16px;
   color: var(--text-secondary);
   text-align: center;
+}
+
+.completionNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 20px;
+  border: 1px solid rgba(114, 224, 186, 0.28);
+  border-radius: 16px;
+  background: rgba(114, 224, 186, 0.07);
+}
+
+.completionNotice h3,
+.completionNotice p {
+  margin: 0;
+}
+
+.completionNotice h3 {
+  margin-top: 5px;
+  font-family: var(--font-display);
+  font-size: 1rem;
+}
+
+.completionNotice p {
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.6;
+}
+
+.completionKicker {
+  color: #8be8c7;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.completionNotice button {
+  min-width: 128px;
+  min-height: 40px;
+  padding: 0 15px;
+  border: 1px solid rgba(114, 224, 186, 0.38);
+  border-radius: 10px;
+  background: #9aebcf;
+  color: #0c201a;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.completionNotice button:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
 }
 
 @media (max-width: 1280px) {
@@ -847,7 +911,8 @@
   }
 
   .transportGroup {
-    justify-content: flex-end;
+    grid-column: 1 / -1;
+    justify-content: flex-start;
   }
 
   .progressWrap {
@@ -864,6 +929,11 @@
 
   .handHint div {
     min-height: 0;
+  }
+
+  .completionNotice {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 

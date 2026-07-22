@@ -1,4 +1,8 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { ParseResult } from '../parse/types'
+import { savePracticeCompletion } from '../progress/store'
+import type { PracticeRecord } from '../progress/types'
 import {
   BreakdownPanel,
   ControlBar,
@@ -15,6 +19,8 @@ type PracticeWorkspaceProps = {
 }
 
 export function PracticeWorkspace({ result, isDemo }: PracticeWorkspaceProps) {
+  const navigate = useNavigate()
+  const [completionRecord, setCompletionRecord] = useState<PracticeRecord | null>(null)
   const controller = usePracticeController(result)
   const {
     orderedSegments,
@@ -43,6 +49,30 @@ export function PracticeWorkspace({ result, isDemo }: PracticeWorkspaceProps) {
     return <div className={styles.emptyState} role="status">当前解析结果缺少可练习片段或视角资源。</div>
   }
 
+  const handleSelectSegment = (segmentId: string) => {
+    setCompletionRecord(null)
+    selectSegment(segmentId)
+  }
+
+  const handleCompleteSegment = () => {
+    const activeIndex = orderedSegments.findIndex((segment) => segment.id === activeSegment.id)
+    const nextSegment = orderedSegments[activeIndex + 1]
+    const record = savePracticeCompletion({
+      taskId: result.taskId,
+      sourceTitle: result.source.title,
+      segmentId: activeSegment.id,
+      segmentTitle: activeSegment.title,
+      lastPlaybackRate: playbackRate,
+      lastPlayMode: playMode,
+      totalSegmentCount: orderedSegments.length,
+      nextSegment: nextSegment
+        ? { id: nextSegment.id, title: nextSegment.title, cue: nextSegment.cue }
+        : undefined,
+    })
+
+    setCompletionRecord(record)
+  }
+
   return (
     <div className={styles.workspace}>
       <header className={styles.workspaceHeader}>
@@ -65,7 +95,7 @@ export function PracticeWorkspace({ result, isDemo }: PracticeWorkspaceProps) {
           segments={orderedSegments}
           activeId={activeSegment.id}
           queuedIds={queuedSegmentIds}
-          onSelect={selectSegment}
+          onSelect={handleSelectSegment}
           onToggleQueued={toggleSegmentQueued}
         />
         <VideoSlot
@@ -108,9 +138,26 @@ export function PracticeWorkspace({ result, isDemo }: PracticeWorkspaceProps) {
         currentTimeSec={currentTimeSec}
         onTogglePlayback={togglePlayback}
         onRestart={restart}
+        onCompleteSegment={handleCompleteSegment}
         onPlaybackRateChange={setPlaybackRate}
         onPlayModeChange={setPlayMode}
       />
+
+      {completionRecord ? (
+        <section className={styles.completionNotice} role="status" aria-live="polite">
+          <div>
+            <span className={styles.completionKicker}>Step 7 · 已写入练习记录</span>
+            <h3>{completionRecord.segmentTitle}，完成得很稳。</h3>
+            <p>
+              这是这段的第 {completionRecord.completionCount} 次完成记录。
+              {completionRecord.nextSegment
+                ? ` 下一步可以继续 ${completionRecord.nextSegment.title}。`
+                : ' 已经来到最后一个片段，可以去成长页查看整支进度。'}
+            </p>
+          </div>
+          <button type="button" onClick={() => navigate('/growth')}>查看成长摘要</button>
+        </section>
+      ) : null}
     </div>
   )
 }

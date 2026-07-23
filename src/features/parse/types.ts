@@ -26,6 +26,10 @@ export type Segment = {
   energy: 'setup' | 'groove' | 'accent' | 'finish'
   focus: string[]
   cue: string
+  segmentType?: 'dance' | 'outro'
+  includedByDefault?: boolean
+  classificationConfidence?: number
+  classificationReason?: string
 }
 
 export type ViewAsset = {

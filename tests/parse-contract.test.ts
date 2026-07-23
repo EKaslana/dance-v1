@@ -122,6 +122,65 @@ test('接受共享契约中可选的 inputUrl 和 style', () => {
   assert.equal(isParseResult(validResult()), true)
 })
 
+test('接受最后一个疑似片尾并保持旧结果兼容', () => {
+  const result = validResult()
+  const danceSegment = {
+    ...result.segments[0],
+    id: 'segment-dance',
+    endSec: 6,
+  }
+  const outroSegment = {
+    ...result.segments[0],
+    id: 'segment-outro',
+    title: '疑似片尾',
+    startSec: 6,
+    segmentType: 'outro' as const,
+    includedByDefault: false,
+    classificationConfidence: 0.87,
+    classificationReason: '动作停止并出现结束画面',
+  }
+  const outroResult = {
+    ...result,
+    summary: { ...result.summary, segmentCount: 2 },
+    segments: [danceSegment, outroSegment],
+    breakdowns: [
+      { ...result.breakdowns[0], segmentId: danceSegment.id },
+      { ...result.breakdowns[0], segmentId: outroSegment.id },
+    ],
+  }
+
+  assert.equal(isParseResult(result), true)
+  assert.equal(isParseResult(outroResult), true)
+  assert.equal(
+    isParseResult({
+      ...outroResult,
+      segments: [danceSegment, { ...outroSegment, includedByDefault: true }],
+    }),
+    false,
+  )
+  assert.equal(
+    isParseResult({
+      ...outroResult,
+      segments: [danceSegment, { ...outroSegment, classificationReason: '' }],
+    }),
+    false,
+  )
+  assert.equal(
+    isParseResult({
+      ...outroResult,
+      segments: [danceSegment, { ...outroSegment, classificationReason: undefined }],
+    }),
+    false,
+  )
+  assert.equal(
+    isParseResult({
+      ...outroResult,
+      segments: [outroSegment, danceSegment],
+    }),
+    false,
+  )
+})
+
 test('接受 v1.3 ready 视角资源并拒绝伪造占位视频', () => {
   const readyResult = {
     ...validResult(),

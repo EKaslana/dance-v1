@@ -24,7 +24,12 @@ type PracticeControllerOptions = {
 
 export function createPracticeResultSignature(result: ParseResult) {
   const segmentSignature = result.segments
-    .map((segment) => `${segment.id}:${segment.startSec}:${segment.endSec}`)
+    .map(
+      (segment) =>
+        `${segment.id}:${segment.startSec}:${segment.endSec}:${segment.segmentType ?? 'dance'}:${
+          segment.includedByDefault ?? true
+        }`,
+    )
     .join('|')
   const viewSignature = result.viewAssets
     .map((asset) => `${asset.id}:${asset.status ?? 'legacy'}:${asset.mediaUrl ?? ''}`)
@@ -108,6 +113,15 @@ function getSegmentDuration(segment: Segment | null) {
   return segment ? Math.max(segment.endSec - segment.startSec, 0) : 0
 }
 
+export function isSegmentIncludedByDefault(segment: Segment) {
+  return segment.includedByDefault !== false
+}
+
+export function getInitialPracticeSegmentIds(segments: Segment[]) {
+  const firstIncludedSegment = segments.find(isSegmentIncludedByDefault)
+  return firstIncludedSegment ? [firstIncludedSegment.id] : []
+}
+
 export function getNextQueuedSegmentId(
   activeSegmentId: string,
   queuedSegmentIds: string[],
@@ -127,12 +141,11 @@ export function usePracticeController(
   const orderedSegments = useMemo(() => [...result.segments], [result.segments])
   const viewOptions = useMemo(() => createViewOptions(result.viewAssets), [result.viewAssets])
   const initialViewIds = getDefaultViewIds(viewOptions)
-  const initialSegmentId = orderedSegments[0]?.id ?? ''
+  const initialSegmentIds = getInitialPracticeSegmentIds(orderedSegments)
+  const initialSegmentId = initialSegmentIds[0] ?? orderedSegments[0]?.id ?? ''
 
   const [activeSegmentId, setActiveSegmentId] = useState(initialSegmentId)
-  const [queuedSegmentIds, setQueuedSegmentIds] = useState<string[]>(() =>
-    initialSegmentId ? [initialSegmentId] : [],
-  )
+  const [queuedSegmentIds, setQueuedSegmentIds] = useState<string[]>(() => initialSegmentIds)
   const [slotAViewId, setSlotAViewId] = useState(initialViewIds.slotA)
   const [slotBViewId, setSlotBViewId] = useState(initialViewIds.slotB)
   const [playbackRate, setPlaybackRateState] = useState(DEFAULT_PLAYBACK_RATE)
@@ -180,10 +193,11 @@ export function usePracticeController(
     const nextSegments = [...result.segments]
     const nextViewOptions = createViewOptions(result.viewAssets)
     const nextViewIds = getDefaultViewIds(nextViewOptions)
-    const nextSegmentId = nextSegments[0]?.id ?? ''
+    const nextQueuedSegmentIds = getInitialPracticeSegmentIds(nextSegments)
+    const nextSegmentId = nextQueuedSegmentIds[0] ?? nextSegments[0]?.id ?? ''
 
     setActiveSegmentId(nextSegmentId)
-    setQueuedSegmentIds(nextSegmentId ? [nextSegmentId] : [])
+    setQueuedSegmentIds(nextQueuedSegmentIds)
     setSlotAViewId(nextViewIds.slotA)
     setSlotBViewId(nextViewIds.slotB)
     setPlaybackRateState(DEFAULT_PLAYBACK_RATE)
@@ -247,12 +261,15 @@ export function usePracticeController(
 
   const selectSegment = useCallback(
     (segmentId: string) => {
-      if (!orderedSegments.some((segment) => segment.id === segmentId)) {
+      const targetSegment = orderedSegments.find((segment) => segment.id === segmentId)
+      if (!targetSegment) {
         return
       }
 
       setActiveSegmentId(segmentId)
-      setQueuedSegmentIds((current) => (current.includes(segmentId) ? current : [...current, segmentId]))
+      if (isSegmentIncludedByDefault(targetSegment)) {
+        setQueuedSegmentIds((current) => (current.includes(segmentId) ? current : [...current, segmentId]))
+      }
       boundaryHandledRef.current = false
       updateProgress(0)
     },

@@ -39,10 +39,14 @@ function titleSuffix(energy: Segment['energy']) {
   return '回收'
 }
 
+function isOutroSegment(segment: Segment) {
+  return segment.segmentType === 'outro'
+}
+
 function seedEditableSegments(segments: Segment[]): EditableSegment[] {
   return segments.map((segment, index) => ({
     ...segment,
-    title: `第 ${index + 1} 段 ${titleSuffix(segment.energy)}`,
+    title: isOutroSegment(segment) ? '疑似片尾' : `第 ${index + 1} 段 ${titleSuffix(segment.energy)}`,
     sourceSegmentIds: [segment.id],
   }))
 }
@@ -52,7 +56,7 @@ function normalizeSegments(segments: EditableSegment[]) {
     .sort((left, right) => left.startSec - right.startSec)
     .map((segment, index) => ({
       ...segment,
-      title: `第 ${index + 1} 段 ${titleSuffix(segment.energy)}`,
+      title: isOutroSegment(segment) ? '疑似片尾' : `第 ${index + 1} 段 ${titleSuffix(segment.energy)}`,
       startSec: Number(segment.startSec.toFixed(1)),
       endSec: Number(segment.endSec.toFixed(1)),
     }))
@@ -141,6 +145,10 @@ function createCorrectedResult(
     energy: segment.energy,
     focus: segment.focus,
     cue: segment.cue,
+    segmentType: segment.segmentType,
+    includedByDefault: segment.includedByDefault,
+    classificationConfidence: segment.classificationConfidence,
+    classificationReason: segment.classificationReason,
   }))
   const correctedBreakdowns: MotionBreakdown[] = segments.map((segment) => {
     const breakdown = readableBreakdown(result, segment, handPoseData, originalResult)
@@ -225,6 +233,10 @@ function buildSplitSegments(segment: EditableSegment, splitTime: number, uniqueK
     endSec: splitTime,
     confidence: Number(Math.max(segment.confidence - 0.02, 0.62).toFixed(2)),
     cue: `${segment.cue} 前半段优先确认起手与落拍。`,
+    segmentType: isOutroSegment(segment) ? undefined : segment.segmentType,
+    includedByDefault: isOutroSegment(segment) ? undefined : segment.includedByDefault,
+    classificationConfidence: isOutroSegment(segment) ? undefined : segment.classificationConfidence,
+    classificationReason: isOutroSegment(segment) ? undefined : segment.classificationReason,
   }
   const right: EditableSegment = {
     ...segment,
@@ -706,6 +718,7 @@ export function ResultsPage() {
 
     setSegments((current) => {
       const ordered = current.filter((segment) => mergeIds.includes(segment.id))
+      const mergedIsOutro = ordered.every(isOutroSegment)
       const merged: EditableSegment = {
         ...ordered[0],
         id: `${ordered[0].id}--merged-${Date.now().toString(36)}`,
@@ -715,6 +728,10 @@ export function ResultsPage() {
         focus: Array.from(new Set([...ordered[0].focus, ...ordered[1].focus])).slice(0, 4),
         cue: `${ordered[0].cue} 同时保留 ${ordered[1].title} 的重拍与方向变化。`,
         sourceSegmentIds: Array.from(new Set([...ordered[0].sourceSegmentIds, ...ordered[1].sourceSegmentIds])),
+        segmentType: mergedIsOutro ? 'outro' : undefined,
+        includedByDefault: mergedIsOutro ? false : undefined,
+        classificationConfidence: mergedIsOutro ? ordered[0].classificationConfidence : undefined,
+        classificationReason: mergedIsOutro ? ordered[0].classificationReason : undefined,
       }
 
       const next = current.filter((segment) => !mergeIds.includes(segment.id))
@@ -925,6 +942,7 @@ export function ResultsPage() {
                     key={segment.id}
                     type="button"
                     aria-pressed={selectedSegment?.id === segment.id}
+                    data-segment-type={segment.segmentType ?? 'dance'}
                     className={`${styles.timelineSegment} ${styles[`segment${segment.energy}`]} ${
                       displaySegment?.id === segment.id ? styles.timelineSegmentActive : ''
                     } ${selectedSegment?.id === segment.id ? styles.timelineSegmentSelected : ''}`}
@@ -936,6 +954,7 @@ export function ResultsPage() {
                     onBlur={() => setHoveredSegment(null)}
                   >
                     <strong>{segment.title}</strong>
+                    {isOutroSegment(segment) ? <em className={styles.timelineOutroBadge}>默认不跟练</em> : null}
                     <span>{formatSeconds(segment.startSec)} - {formatSeconds(segment.endSec)}</span>
                     <small>{countLabelForSegment(segment, stableResult.beats, countMode)}</small>
                   </button>
@@ -1177,6 +1196,7 @@ export function ResultsPage() {
                   key={segment.id}
                   role="button"
                   aria-pressed={selectedSegmentIds.includes(segment.id)}
+                  data-segment-type={segment.segmentType ?? 'dance'}
                   className={`${styles.segmentCard} ${displaySegment?.id === segment.id ? styles.segmentCardActive : ''} ${
                     selectedSegmentIds.includes(segment.id) ? styles.segmentCardSelected : ''
                   }`}
@@ -1190,7 +1210,10 @@ export function ResultsPage() {
                 >
                   <header className={styles.segmentHeader}>
                     <div>
-                      <h4>{segment.title}</h4>
+                      <div className={styles.segmentTitleLine}>
+                        <h4>{segment.title}</h4>
+                        {isOutroSegment(segment) ? <span className={styles.outroBadge}>疑似片尾</span> : null}
+                      </div>
                       <p>
                         {formatSeconds(segment.startSec)} - {formatSeconds(segment.endSec)} · 置信度{' '}
                         {Math.round(segment.confidence * 100)}%
@@ -1205,6 +1228,14 @@ export function ResultsPage() {
                       ))}
                     </div>
                   </header>
+
+                  {isOutroSegment(segment) ? (
+                    <p className={styles.outroExplanation}>
+                      默认不加入舞蹈跟练。判断置信度{' '}
+                      {Math.round((segment.classificationConfidence ?? 0) * 100)}%：
+                      {segment.classificationReason}
+                    </p>
+                  ) : null}
 
                   {breakdown ? (
                     <div className={styles.breakdownGrid}>

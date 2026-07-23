@@ -31,6 +31,7 @@ const TASK_STATUSES: ParseTaskStatus[] = [
 
 const BEAT_EMPHASIS: BeatMarker['emphasis'][] = ['beat', 'downbeat', 'phrase']
 const SEGMENT_ENERGIES: Segment['energy'][] = ['setup', 'groove', 'accent', 'finish']
+const SEGMENT_TYPES: NonNullable<Segment['segmentType']>[] = ['dance', 'outro']
 const VIEW_KINDS: ViewAsset['kind'][] = ['source', 'front', 'back']
 const VIEW_STATUSES: NonNullable<ViewAsset['status']>[] = ['placeholder', 'ready', 'unavailable']
 const VIEW_RENDER_MODES: NonNullable<ViewAsset['renderMode']>[] = ['source', 'perspective_skeleton_3d']
@@ -127,19 +128,50 @@ function isBeatMarker(value: unknown): value is BeatMarker {
 
 function isSegment(value: unknown): value is Segment {
   const candidate = asRecord(value)
-  return Boolean(
-    candidate &&
-      isString(candidate.id) &&
-      isString(candidate.title) &&
-      isFiniteNumber(candidate.startSec) &&
-      isFiniteNumber(candidate.endSec) &&
-      candidate.startSec >= 0 &&
-      candidate.startSec < candidate.endSec &&
-      isNumberInRange(candidate.confidence, 0, 1) &&
-      SEGMENT_ENERGIES.includes(candidate.energy as Segment['energy']) &&
-      isStringArray(candidate.focus) &&
-      isString(candidate.cue),
-  )
+  if (
+    !candidate ||
+    !isString(candidate.id) ||
+    !isString(candidate.title) ||
+    !isFiniteNumber(candidate.startSec) ||
+    !isFiniteNumber(candidate.endSec) ||
+    candidate.startSec < 0 ||
+    candidate.startSec >= candidate.endSec ||
+    !isNumberInRange(candidate.confidence, 0, 1) ||
+    !SEGMENT_ENERGIES.includes(candidate.energy as Segment['energy']) ||
+    !isStringArray(candidate.focus) ||
+    !isString(candidate.cue) ||
+    (candidate.segmentType !== undefined &&
+      !SEGMENT_TYPES.includes(candidate.segmentType as NonNullable<Segment['segmentType']>)) ||
+    (candidate.includedByDefault !== undefined && typeof candidate.includedByDefault !== 'boolean') ||
+    (candidate.classificationConfidence !== undefined &&
+      !isNumberInRange(candidate.classificationConfidence, 0, 1)) ||
+    (candidate.classificationReason !== undefined &&
+      (!isString(candidate.classificationReason) || candidate.classificationReason.trim().length === 0))
+  ) {
+    return false
+  }
+
+  const classificationFields = [
+    candidate.segmentType,
+    candidate.includedByDefault,
+    candidate.classificationConfidence,
+    candidate.classificationReason,
+  ]
+  const classificationFieldCount = classificationFields.filter((field) => field !== undefined).length
+  if (classificationFieldCount !== 0 && classificationFieldCount !== classificationFields.length) {
+    return false
+  }
+
+  if (candidate.segmentType === 'outro') {
+    return (
+      candidate.includedByDefault === false &&
+      isNumberInRange(candidate.classificationConfidence, 0, 1) &&
+      isString(candidate.classificationReason) &&
+      candidate.classificationReason.trim().length > 0
+    )
+  }
+
+  return true
 }
 
 function isViewAsset(value: unknown): value is ViewAsset {
@@ -529,6 +561,19 @@ export function isParseResult(value: unknown): value is ParseResult {
   const segmentIds = new Set(candidate.segments.map((segment) => segment.id))
   if (!candidate.breakdowns.every((breakdown) => segmentIds.has(breakdown.segmentId))) {
     return false
+  }
+
+  const outroSegments = candidate.segments.filter((segment) => segment.segmentType === 'outro')
+  if (outroSegments.length > 1) {
+    return false
+  }
+
+  if (outroSegments.length === 1) {
+    const outro = outroSegments[0]
+    const finalSegment = candidate.segments[candidate.segments.length - 1]
+    if (outro.id !== finalSegment?.id || Math.abs(outro.endSec - summary.durationSec) > 0.11) {
+      return false
+    }
   }
 
   if (candidate.motionEvidence) {

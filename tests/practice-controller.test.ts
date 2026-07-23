@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { getNextQueuedSegmentId } from '../src/features/practice/usePracticeController.ts'
+import {
+  getInitialPracticeSegmentIds,
+  getNextQueuedSegmentId,
+} from '../src/features/practice/usePracticeController.ts'
+import type { Segment } from '../src/features/parse/types.ts'
 
 const orderedSegmentIds = ['seg-1', 'seg-2', 'seg-3', 'seg-4']
 
@@ -32,4 +36,34 @@ test('continuous playback ignores unqueued and unknown segment ids', () => {
     'seg-2',
   )
   assert.equal(getNextQueuedSegmentId('seg-1', [], orderedSegmentIds), null)
+})
+
+function segment(id: string, includedByDefault?: boolean): Segment {
+  return {
+    id,
+    title: id,
+    startSec: 0,
+    endSec: 1,
+    confidence: 0.9,
+    energy: 'groove',
+    focus: [],
+    cue: '',
+    includedByDefault,
+  }
+}
+
+test('legacy segments remain included by default', () => {
+  assert.deepEqual(getInitialPracticeSegmentIds([segment('seg-1'), segment('seg-2')]), ['seg-1'])
+})
+
+test('outro is skipped from the initial practice queue', () => {
+  assert.deepEqual(
+    getInitialPracticeSegmentIds([
+      segment('outro', false),
+      segment('dance-1', true),
+      segment('dance-2'),
+    ]),
+    ['dance-1'],
+  )
+  assert.deepEqual(getInitialPracticeSegmentIds([segment('outro', false)]), [])
 })

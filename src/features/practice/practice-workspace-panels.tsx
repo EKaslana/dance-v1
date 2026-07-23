@@ -72,9 +72,15 @@ export function SegmentQueue({
         {segments.map((segment, index) => {
           const isActive = segment.id === activeId
           const isQueued = queuedIds.includes(segment.id)
+          const isOutro = segment.segmentType === 'outro'
 
           return (
-            <li key={segment.id} className={styles.segmentItem} data-active={isActive}>
+            <li
+              key={segment.id}
+              className={styles.segmentItem}
+              data-active={isActive}
+              data-segment-type={segment.segmentType ?? 'dance'}
+            >
               <div className={styles.segmentLabel}>
                 <label className={styles.queueToggle} title={isQueued ? '从连续播放移除' : '加入连续播放'}>
                   <input
@@ -92,8 +98,14 @@ export function SegmentQueue({
                 >
                   <span className={styles.segmentIndex}>{String(index + 1).padStart(2, '0')}</span>
                   <span className={styles.segmentCopy}>
-                    <strong>{segment.title}</strong>
+                    <span className={styles.segmentTitleLine}>
+                      <strong>{segment.title}</strong>
+                      {isOutro ? <span className={styles.outroBadge}>疑似片尾</span> : null}
+                    </span>
                     <small>{formatTime(segment.startSec)} – {formatTime(segment.endSec)}</small>
+                    {isOutro && !isQueued ? (
+                      <small className={styles.outroQueueHint}>默认不加入连续播放</small>
+                    ) : null}
                     <em>解析置信度 {Math.round(segment.confidence * 100)}%</em>
                   </span>
                 </button>

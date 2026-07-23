@@ -178,6 +178,11 @@
   background: rgba(255, 115, 198, 0.08);
 }
 
+.segmentItem[data-segment-type='outro'] {
+  border-color: rgba(255, 192, 104, 0.26);
+  background: rgba(255, 192, 104, 0.055);
+}
+
 .segmentLabel {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
@@ -234,6 +239,28 @@
   font-size: 0.8rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.segmentTitleLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.outroBadge {
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 192, 104, 0.34);
+  border-radius: 6px;
+  color: #ffd39a;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.segmentCopy .outroQueueHint {
+  color: #ffd39a;
 }
 
 .segmentCopy small {

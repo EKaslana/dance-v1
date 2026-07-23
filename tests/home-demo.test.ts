@@ -11,6 +11,7 @@ import {
   demoParseTask,
   demoPracticeResult,
 } from '../src/features/practice/demoResult.ts'
+import { isSegmentIncludedByDefault } from '../src/features/practice/usePracticeController.ts'
 import { isParseResult } from '../src/features/parse/validation.ts'
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -38,5 +39,23 @@ test('固定演示使用仓库内置真实视频和契约有效的演示数据',
   assert.equal(demoParseTask.resultAvailable, true)
   assert.equal(demoPracticeResult.taskId, DEMO_TASK_ID)
   assert.equal(demoPracticeResult.source.title, '抖音2026722-760441')
+  assert.equal(demoPracticeResult.summary.bpm, 129)
+  assert.equal(demoPracticeResult.summary.segmentCount, 6)
+  assert.equal(demoPracticeResult.summary.beatCount, 51)
+  assert.equal(demoPracticeResult.beats.length, 51)
+  assert.equal(demoPracticeResult.segments.length, 6)
+  assert.equal(demoPracticeResult.breakdowns.length, 6)
+
+  const outro = demoPracticeResult.segments.at(-1)
+  assert.ok(outro)
+  assert.equal(demoPracticeResult.segments.at(-2)?.endSec, 22.62)
+  assert.equal(outro.startSec, 22.62)
+  assert.equal(outro.endSec, 25.63)
+  assert.equal(outro.segmentType, 'outro')
+  assert.equal(outro.includedByDefault, false)
+  assert.equal(isSegmentIncludedByDefault(outro), false)
+  assert.equal(outro.classificationConfidence, 0.94)
+  assert.ok(outro.classificationReason)
+  assert.equal(demoPracticeResult.breakdowns.at(-1)?.segmentId, outro.id)
   assert.equal(isParseResult(demoPracticeResult), true)
 })

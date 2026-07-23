@@ -1,5 +1,9 @@
-import { createHashRouter } from 'react-router-dom'
+import { createBrowserRouter, createHashRouter } from 'react-router-dom'
 import { AppShell } from './app/AppShell'
+import {
+  normalizeBrowserDeploymentPath,
+  shouldUseHashRouter,
+} from './app/normalize-deployment-path'
 import { GrowthPage } from './pages/GrowthPage'
 import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -7,7 +11,7 @@ import { ResultsPage } from './pages/ResultsPage'
 import { TaskPage } from './pages/TaskPage'
 import { WorkspacePage } from './pages/WorkspacePage'
 
-export const router = createHashRouter([
+const routes = [
   {
     path: '/',
     element: <AppShell />,
@@ -38,4 +42,14 @@ export const router = createHashRouter([
       },
     ],
   },
-])
+]
+
+const useHashRouter = shouldUseHashRouter(import.meta.env.BASE_URL)
+
+if (!useHashRouter) {
+  normalizeBrowserDeploymentPath()
+}
+
+export const router = useHashRouter
+  ? createHashRouter(routes)
+  : createBrowserRouter(routes)

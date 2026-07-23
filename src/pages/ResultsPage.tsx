@@ -11,6 +11,11 @@ import { parseRepositoryKind } from '../features/parse/repository'
 import { getParseErrorMessage, parseService } from '../features/parse/service'
 import { getParseResult, isLocalParseResultRevision, saveParseResult } from '../features/parse/store'
 import type { BeatMarker, HandPoseData, MotionBreakdown, ParseResult, Segment } from '../features/parse/types'
+import {
+  DEMO_TASK_ID,
+  DEMO_VIDEO_FILENAME,
+  demoPracticeResult,
+} from '../features/practice/demoResult'
 import { getPracticeRecords } from '../features/progress/store'
 import styles from './ResultsPage.module.css'
 
@@ -258,8 +263,12 @@ export function ResultsPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const taskId = searchParams.get('task')
-  const cachedResult = useMemo(() => getParseResult(taskId), [taskId])
-  const shouldRefreshFromApi = parseRepositoryKind === 'api' && Boolean(taskId)
+  const isDemoTask = taskId === DEMO_TASK_ID
+  const cachedResult = useMemo(
+    () => (isDemoTask ? demoPracticeResult : getParseResult(taskId)),
+    [isDemoTask, taskId],
+  )
+  const shouldRefreshFromApi = parseRepositoryKind === 'api' && Boolean(taskId) && !isDemoTask
   const [result, setResult] = useState<ParseResult | null>(shouldRefreshFromApi ? null : cachedResult)
   const handPoseData = useHandPoseData(result)
   const [baseResult, setBaseResult] = useState<ParseResult | null>(shouldRefreshFromApi ? null : cachedResult)
@@ -275,7 +284,11 @@ export function ResultsPage() {
   const [isSourceVideoMuted, setIsSourceVideoMuted] = useState(true)
   const [toolMessage, setToolMessage] = useState('已就绪：在左侧播放视频，再用右侧工具修正当前片段。')
   const sourceVideoRef = useRef<HTMLVideoElement>(null)
-  const sourceVideoUrl = result ? parseService.getVideoUrl(result.taskId) : null
+  const sourceVideoUrl = result
+    ? isDemoTask
+      ? `${import.meta.env.BASE_URL}demo/${encodeURIComponent(DEMO_VIDEO_FILENAME)}`
+      : parseService.getVideoUrl(result.taskId)
+    : null
 
   useEffect(() => {
     setSourceVideoError(false)
@@ -308,13 +321,13 @@ export function ResultsPage() {
 
   useEffect(() => {
     let isActive = true
-    const localResult = getParseResult(taskId)
+    const localResult = isDemoTask ? demoPracticeResult : getParseResult(taskId)
 
     setResult(shouldRefreshFromApi ? null : localResult)
     setBaseResult(shouldRefreshFromApi ? null : localResult)
     setResultError('')
 
-    if (!taskId || (localResult && !shouldRefreshFromApi)) {
+    if (!taskId || isDemoTask || (localResult && !shouldRefreshFromApi)) {
       setIsResultLoading(false)
       return () => {
         isActive = false
@@ -347,7 +360,7 @@ export function ResultsPage() {
     return () => {
       isActive = false
     }
-  }, [shouldRefreshFromApi, taskId])
+  }, [isDemoTask, shouldRefreshFromApi, taskId])
 
   useEffect(() => {
     if (!result) {

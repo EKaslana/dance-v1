@@ -8,7 +8,7 @@ import { parseRepositoryKind } from '../features/parse/repository'
 import { parseService } from '../features/parse/service'
 import { getParseResult, isLocalParseResultRevision, saveParseResult } from '../features/parse/store'
 import type { ParseResult } from '../features/parse/types'
-import { demoPracticeResult } from '../features/practice/demoResult'
+import { DEMO_TASK_ID, demoPracticeResult } from '../features/practice/demoResult'
 import { PracticeWorkspace } from '../features/practice/PracticeWorkspace'
 import { getPracticeRecords } from '../features/progress/store'
 import styles from './WorkspacePage.module.css'
@@ -17,12 +17,16 @@ export function WorkspacePage() {
   const { isDevMode } = useDevMode()
   const [searchParams] = useSearchParams()
   const taskId = searchParams.get('task')
-  const cachedResult = useMemo(() => (taskId ? getParseResult(taskId) : null), [taskId])
-  const shouldRefreshFromApi = parseRepositoryKind === 'api' && Boolean(taskId)
+  const requestedSegmentId = searchParams.get('segment')
+  const isDemo = !taskId || taskId === DEMO_TASK_ID
+  const cachedResult = useMemo(
+    () => (isDemo ? demoPracticeResult : getParseResult(taskId)),
+    [isDemo, taskId],
+  )
+  const shouldRefreshFromApi = parseRepositoryKind === 'api' && Boolean(taskId) && !isDemo
   const [savedResult, setSavedResult] = useState<ParseResult | null>(shouldRefreshFromApi ? null : cachedResult)
   const [isResultLoading, setIsResultLoading] = useState(Boolean(taskId && (!cachedResult || shouldRefreshFromApi)))
   const result = savedResult ?? demoPracticeResult
-  const isDemo = !taskId
   const hasMissingTask = Boolean(taskId && !savedResult && !isResultLoading)
   const [hasPractice, setHasPractice] = useState(
     () => getPracticeRecords().some((record) => record.taskId === result.taskId),
@@ -34,11 +38,11 @@ export function WorkspacePage() {
 
   useEffect(() => {
     let isActive = true
-    const localResult = taskId ? getParseResult(taskId) : null
+    const localResult = isDemo ? demoPracticeResult : taskId ? getParseResult(taskId) : null
 
     setSavedResult(shouldRefreshFromApi ? null : localResult)
 
-    if (!taskId || (localResult && !shouldRefreshFromApi)) {
+    if (isDemo || (localResult && !shouldRefreshFromApi)) {
       setIsResultLoading(false)
       return () => {
         isActive = false
@@ -67,7 +71,7 @@ export function WorkspacePage() {
     return () => {
       isActive = false
     }
-  }, [shouldRefreshFromApi, taskId])
+  }, [isDemo, shouldRefreshFromApi, taskId])
 
   return (
     <PageFrame
@@ -117,6 +121,7 @@ export function WorkspacePage() {
           <PracticeWorkspace
             result={result}
             isDemo={isDemo}
+            initialSegmentId={requestedSegmentId}
             onPracticeComplete={() => setHasPractice(true)}
           />
         )}

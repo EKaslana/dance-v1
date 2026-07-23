@@ -13,16 +13,22 @@ import {
 } from './practice-workspace-panels'
 import { DEMO_VIDEO_FILENAME } from './demoResult'
 import { formatTime } from './practice-format'
-import { usePracticeController } from './usePracticeController'
+import { canRecordPracticeCompletion, usePracticeController } from './usePracticeController'
 import styles from './PracticeWorkspace.module.css'
 
 type PracticeWorkspaceProps = {
   result: ParseResult
   isDemo: boolean
+  initialSegmentId?: string | null
   onPracticeComplete?: () => void
 }
 
-export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: PracticeWorkspaceProps) {
+export function PracticeWorkspace({
+  result,
+  isDemo,
+  initialSegmentId,
+  onPracticeComplete,
+}: PracticeWorkspaceProps) {
   const navigate = useNavigate()
   const [completionRecord, setCompletionRecord] = useState<PracticeRecord | null>(null)
   const [mobileSlot, setMobileSlot] = useState<'A' | 'B'>('A')
@@ -67,6 +73,15 @@ export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: Practi
     setIsAudioMuted(false)
     setAudioVolume(0.7)
   }, [result.taskId])
+
+  useEffect(() => {
+    if (!initialSegmentId || !orderedSegments.some((segment) => segment.id === initialSegmentId)) {
+      return
+    }
+
+    setCompletionRecord(null)
+    selectSegment(initialSegmentId)
+  }, [initialSegmentId, orderedSegments, selectSegment])
 
   if (!activeSegment || !slotAView || !slotBView) {
     return <div className={styles.emptyState} role="status">当前解析结果缺少可练习片段或视角资源。</div>
@@ -225,7 +240,7 @@ export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: Practi
         currentTimeSec={currentTimeSec}
         isMuted={isAudioMuted}
         volume={audioVolume}
-        canComplete={progressPercent >= 80 && !completionRecord}
+        canComplete={canRecordPracticeCompletion(Boolean(completionRecord))}
         completionRecorded={Boolean(completionRecord)}
         onTogglePlayback={togglePlayback}
         onRestart={restart}

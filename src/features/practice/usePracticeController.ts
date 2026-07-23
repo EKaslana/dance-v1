@@ -122,6 +122,10 @@ export function getInitialPracticeSegmentIds(segments: Segment[]) {
   return firstIncludedSegment ? [firstIncludedSegment.id] : []
 }
 
+export function canRecordPracticeCompletion(completionRecorded: boolean) {
+  return !completionRecorded
+}
+
 export function getNextQueuedSegmentId(
   activeSegmentId: string,
   queuedSegmentIds: string[],

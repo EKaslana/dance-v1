@@ -4,6 +4,8 @@ import { PageFrame } from '../components/layout/PageFrame'
 import { PageHero } from '../components/layout/PageHero'
 import { DemoFlow } from '../features/demo-flow/DemoFlow'
 import { useDevMode } from '../features/dev-mode/useDevMode'
+import { demoPracticeResult } from '../features/practice/demoResult'
+import { getWorkspacePath } from '../features/progress/navigation'
 import { getPracticeRecords } from '../features/progress/store'
 import type { PracticeRecord } from '../features/progress/types'
 import styles from './GrowthPage.module.css'
@@ -14,14 +16,6 @@ const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit',
   minute: '2-digit',
 })
-
-function getWorkspacePath(record: PracticeRecord | undefined) {
-  if (!record || record.taskId === 'task-practice-demo') {
-    return '/workspace'
-  }
-
-  return `/workspace?task=${encodeURIComponent(record.taskId)}`
-}
 
 function findFirstCompletedDance(records: PracticeRecord[]) {
   const recordsByTask = new Map<string, PracticeRecord[]>()
@@ -150,7 +144,12 @@ export function GrowthPage() {
             <span>还没有练习记录</span>
             <h2>先完成一个片段，建立你的第一条成长轨迹</h2>
             <p>记录只会在你主动点击“完成本段”后写入，不会把循环播放误算成练习成果。</p>
-            <Link className={styles.primaryLink} to="/workspace">去练习第一段</Link>
+            <Link
+              className={styles.primaryLink}
+              to={getWorkspacePath(undefined, demoPracticeResult.segments[0]?.id)}
+            >
+              去练习第一段
+            </Link>
           </section>
         )}
 

@@ -10,6 +10,7 @@ import { parseRepositoryKind } from '../features/parse/repository'
 import { getParseErrorMessage, parseService } from '../features/parse/service'
 import { getPracticeRecords } from '../features/progress/store'
 import { practiceHighlights, valueHighlights } from '../features/home/content'
+import { DEMO_ENTRY_PATH } from '../features/practice/demoResult'
 import type { ParseResult, ParseTask } from '../features/parse/types'
 import styles from './HomePage.module.css'
 
@@ -141,7 +142,13 @@ export function HomePage() {
     }))
   }, [practiceRecords])
 
-  async function startGuidedDemo(shouldFail = false) {
+  function startGuidedDemo() {
+    if (isSubmitting) return
+
+    navigate(DEMO_ENTRY_PATH)
+  }
+
+  async function startFailureDemo() {
     if (isSubmitting || !isMockRepository) return
 
     setIsSubmitting(true)
@@ -149,10 +156,8 @@ export function HomePage() {
 
     try {
       const task = await parseService.createTask({
-        inputUrl: shouldFail
-          ? 'https://www.douyin.com/video/demo-fail'
-          : 'https://www.douyin.com/video/beginner-hand-dance-demo',
-        title: shouldFail ? '失败恢复演示' : '小白手势舞·第一支',
+        inputUrl: 'https://www.douyin.com/video/demo-fail',
+        title: '失败恢复演示',
       })
       navigate(`/tasks?task=${task.id}`)
     } catch (error) {
@@ -346,22 +351,20 @@ export function HomePage() {
               >
                 查看最近结果
               </button>
-              {isMockRepository ? (
-                <button
-                  className={styles.ghostButton}
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => void startGuidedDemo(false)}
-                >
-                  一键开始完整演示
-                </button>
-              ) : null}
+              <button
+                className={styles.ghostButton}
+                type="button"
+                disabled={isSubmitting}
+                onClick={startGuidedDemo}
+              >
+                一键开始完整演示
+              </button>
               {isDevMode && isMockRepository ? (
                 <button
                   className={styles.ghostButton}
                   type="button"
                   disabled={isSubmitting}
-                  onClick={() => void startGuidedDemo(true)}
+                  onClick={() => void startFailureDemo()}
                 >
                   演示失败与重试
                 </button>

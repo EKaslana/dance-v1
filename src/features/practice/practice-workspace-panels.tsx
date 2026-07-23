@@ -417,7 +417,6 @@ export function ControlBar({
           className={styles.completeControl}
           onClick={onCompleteSegment}
           disabled={!canComplete}
-          title={!canComplete && !completionRecorded ? '至少练到本段 80% 后再记录完成' : undefined}
         >
           {completionRecorded ? '已完成' : '完成本段'}
         </button>

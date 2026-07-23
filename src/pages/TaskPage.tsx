@@ -8,6 +8,11 @@ import { getReadableVideoTitle } from '../features/parse/presentation'
 import { ParseRepositoryError } from '../features/parse/repository'
 import { getParseErrorMessage, parseService } from '../features/parse/service'
 import type { ParseResult, ParseTask, ParseTaskStatus } from '../features/parse/types'
+import {
+  DEMO_TASK_ID,
+  demoParseTask,
+  demoPracticeResult,
+} from '../features/practice/demoResult'
 import { getPracticeRecords } from '../features/progress/store'
 import styles from './TaskPage.module.css'
 
@@ -95,6 +100,7 @@ export function TaskPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const taskId = searchParams.get('task')
+  const isDemoTask = taskId === DEMO_TASK_ID
   const [tasks, setTasks] = useState<ParseTask[]>([])
   const [result, setResult] = useState<ParseResult | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -124,7 +130,7 @@ export function TaskPage() {
   }, [taskId])
 
   useEffect(() => {
-    if (!taskId) return
+    if (!taskId || isDemoTask) return
 
     const selectedTaskId = taskId
     let isActive = true
@@ -158,7 +164,15 @@ export function TaskPage() {
       isActive = false
       if (pollTimer !== null) window.clearTimeout(pollTimer)
     }
-  }, [taskId])
+  }, [isDemoTask, taskId])
+
+  useEffect(() => {
+    if (!isDemoTask) return
+
+    setTasks([demoParseTask])
+    setResult(demoPracticeResult)
+    setIsLoading(false)
+  }, [isDemoTask])
 
   const selectedTask = useMemo(() => {
     if (taskId) return tasks.find((task) => task.id === taskId) ?? null
@@ -169,6 +183,14 @@ export function TaskPage() {
     let isActive = true
     if (!selectedTask?.resultAvailable) {
       setResult(null)
+      return () => {
+        isActive = false
+      }
+    }
+
+    if (selectedTask.id === DEMO_TASK_ID) {
+      setResult(demoPracticeResult)
+      setIsLoading(false)
       return () => {
         isActive = false
       }

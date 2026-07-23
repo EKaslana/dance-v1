@@ -1,9 +1,25 @@
-import type { ParseResult } from '../parse/types'
+import type { ParseResult, ParseTask } from '../parse/types'
 
 export const DEMO_VIDEO_FILENAME = '抖音2026722-760441.mp4'
+export const DEMO_TASK_ID = 'task-practice-demo'
+export const DEMO_ENTRY_PATH = `/tasks?task=${DEMO_TASK_ID}`
+
+export const demoParseTask: ParseTask = {
+  id: DEMO_TASK_ID,
+  source: {
+    title: '抖音2026722-760441',
+    originalFilename: DEMO_VIDEO_FILENAME,
+  },
+  status: 'completed',
+  progress: 100,
+  createdAt: '2026-07-22T04:00:00.000Z',
+  updatedAt: '2026-07-22T04:00:08.000Z',
+  completedAt: '2026-07-22T04:00:08.000Z',
+  resultAvailable: true,
+}
 
 export const demoPracticeResult: ParseResult = {
-  taskId: 'task-practice-demo',
+  taskId: DEMO_TASK_ID,
   status: 'completed',
   source: {
     title: '抖音2026722-760441',

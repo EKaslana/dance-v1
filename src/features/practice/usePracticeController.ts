@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { MotionBreakdown, ParseResult, Segment, ViewAsset } from '../parse/types'
+import { organizeActionBreakdown } from '../parse/action-description'
+import type { HandPoseData, MotionBreakdown, ParseResult, Segment, ViewAsset } from '../parse/types'
 
-export type PlaybackMode = 'compare' | 'segment' | 'continuous'
+export type PlaybackMode = 'segment' | 'continuous'
 
 export type PracticeViewOption = {
   id: string
@@ -13,21 +14,63 @@ export type PracticeViewOption = {
 }
 
 type PracticeSlot = 'A' | 'B'
-type ComparisonSlot = PracticeSlot
-
 const DEFAULT_PLAYBACK_RATE = 0.75
 const TIMER_INTERVAL_MS = 100
 
-function createViewOptions(viewAssets: ViewAsset[]): PracticeViewOption[] {
-  const options = viewAssets.map((asset) => ({
-    id: asset.id,
-    label: asset.label,
-    kind: asset.kind,
-    note: asset.note,
-    asset,
-    mirrored: false,
-  }))
-  const sourceAsset = viewAssets.find((asset) => asset.kind === 'source')
+type PracticeControllerOptions = {
+  hasMedia: boolean
+  handPoseData?: HandPoseData | null
+}
+
+export function createPracticeResultSignature(result: ParseResult) {
+  const segmentSignature = result.segments
+    .map((segment) => `${segment.id}:${segment.startSec}:${segment.endSec}`)
+    .join('|')
+  const viewSignature = result.viewAssets
+    .map((asset) => `${asset.id}:${asset.status ?? 'legacy'}:${asset.mediaUrl ?? ''}`)
+    .join('|')
+
+  return `${result.taskId}::${result.generatedAt}::${segmentSignature}::${viewSignature}`
+}
+
+export function createViewOptions(viewAssets: ViewAsset[]): PracticeViewOption[] {
+  const playableAssets = viewAssets.filter((asset) => {
+    if (asset.kind === 'source') return asset.status !== 'unavailable'
+    return asset.status === 'ready' && Boolean(asset.mediaUrl)
+  })
+  const options = playableAssets.map((asset) => {
+    if (asset.kind === 'back') {
+      return {
+        id: asset.id,
+        label: asset.label,
+        kind: asset.kind,
+        note: asset.note,
+        asset,
+        mirrored: false,
+      }
+    }
+
+    if (asset.kind === 'front') {
+      return {
+        id: asset.id,
+        label: asset.label,
+        kind: asset.kind,
+        note: asset.note,
+        asset,
+        mirrored: false,
+      }
+    }
+
+    return {
+      id: asset.id,
+      label: asset.label,
+      kind: asset.kind,
+      note: asset.note,
+      asset,
+      mirrored: false,
+    }
+  })
+  const sourceAsset = playableAssets.find((asset) => asset.kind === 'source')
 
   if (!sourceAsset) {
     return options
@@ -37,18 +80,19 @@ function createViewOptions(viewAssets: ViewAsset[]): PracticeViewOption[] {
     ...options,
     {
       id: `${sourceAsset.id}:mirror`,
-      label: `${sourceAsset.label}·镜像`,
+      label: '原视频·镜像跟练',
       kind: sourceAsset.kind,
-      note: '仅镜像翻转前端展示，不改变原始视角资源。',
+      note: '仅在播放器中水平翻转原视频，不改变原始媒体，也不表示生成了真实背面视角。',
       asset: sourceAsset,
       mirrored: true,
     },
   ]
 }
 
-function getDefaultViewIds(viewOptions: PracticeViewOption[]) {
+export function getDefaultViewIds(viewOptions: PracticeViewOption[]) {
   const source = viewOptions.find((option) => option.kind === 'source' && !option.mirrored) ?? viewOptions[0]
   const support =
+    viewOptions.find((option) => option.kind === 'source' && option.mirrored) ??
     viewOptions.find((option) => option.kind === 'back') ??
     viewOptions.find((option) => option.kind === 'front') ??
     viewOptions.find((option) => option.id !== source?.id) ??
@@ -64,7 +108,10 @@ function getSegmentDuration(segment: Segment | null) {
   return segment ? Math.max(segment.endSec - segment.startSec, 0) : 0
 }
 
-export function usePracticeController(result: ParseResult) {
+export function usePracticeController(
+  result: ParseResult,
+  { hasMedia, handPoseData }: PracticeControllerOptions,
+) {
   const orderedSegments = useMemo(() => [...result.segments], [result.segments])
   const viewOptions = useMemo(() => createViewOptions(result.viewAssets), [result.viewAssets])
   const initialViewIds = getDefaultViewIds(viewOptions)
@@ -77,17 +124,26 @@ export function usePracticeController(result: ParseResult) {
   const [slotAViewId, setSlotAViewId] = useState(initialViewIds.slotA)
   const [slotBViewId, setSlotBViewId] = useState(initialViewIds.slotB)
   const [playbackRate, setPlaybackRateState] = useState(DEFAULT_PLAYBACK_RATE)
-  const [playMode, setPlayModeState] = useState<PlaybackMode>('compare')
+  const [playMode, setPlayModeState] = useState<PlaybackMode>('segment')
   const [isPlaying, setIsPlaying] = useState(false)
   const [progressSec, setProgressSec] = useState(0)
-  const [comparisonSlot, setComparisonSlot] = useState<ComparisonSlot>('A')
   const progressRef = useRef(0)
-  const previousTaskIdRef = useRef(result.taskId)
+  const boundaryHandledRef = useRef(false)
+  const resultSignature = createPracticeResultSignature(result)
+  const previousResultSignatureRef = useRef(resultSignature)
 
   const activeSegment =
     orderedSegments.find((segment) => segment.id === activeSegmentId) ?? orderedSegments[0] ?? null
-  const breakdown: MotionBreakdown | null = activeSegment
+  const baseBreakdown: MotionBreakdown | null = activeSegment
     ? result.breakdowns.find((item) => item.segmentId === activeSegment.id) ?? null
+    : null
+  const breakdown: MotionBreakdown | null = activeSegment
+    ? organizeActionBreakdown({
+        segment: activeSegment,
+        baseBreakdown,
+        motionEvidence: result.motionEvidence,
+        handPoseData,
+      })
     : null
   const segmentDurationSec = getSegmentDuration(activeSegment)
 
@@ -103,11 +159,11 @@ export function usePracticeController(result: ParseResult) {
   }, [])
 
   useEffect(() => {
-    if (previousTaskIdRef.current === result.taskId) {
+    if (previousResultSignatureRef.current === resultSignature) {
       return
     }
 
-    previousTaskIdRef.current = result.taskId
+    previousResultSignatureRef.current = resultSignature
     const nextSegments = [...result.segments]
     const nextViewOptions = createViewOptions(result.viewAssets)
     const nextViewIds = getDefaultViewIds(nextViewOptions)
@@ -118,14 +174,36 @@ export function usePracticeController(result: ParseResult) {
     setSlotAViewId(nextViewIds.slotA)
     setSlotBViewId(nextViewIds.slotB)
     setPlaybackRateState(DEFAULT_PLAYBACK_RATE)
-    setPlayModeState('compare')
+    setPlayModeState('segment')
     setIsPlaying(false)
-    setComparisonSlot('A')
+    boundaryHandledRef.current = false
     updateProgress(0)
-  }, [result, updateProgress])
+  }, [result, resultSignature, updateProgress])
+
+  const finishCurrentPass = useCallback(() => {
+    if (!activeSegment) return
+
+    boundaryHandledRef.current = true
+    if (playMode === 'segment') {
+      updateProgress(0)
+      return
+    }
+
+    const activeQueueIndex = queuedSegmentIds.indexOf(activeSegment.id)
+    const nextSegmentId = queuedSegmentIds[activeQueueIndex + 1]
+
+    if (nextSegmentId && orderedSegments.some((segment) => segment.id === nextSegmentId)) {
+      setActiveSegmentId(nextSegmentId)
+      updateProgress(0)
+      return
+    }
+
+    updateProgress(segmentDurationSec)
+    setIsPlaying(false)
+  }, [activeSegment, orderedSegments, playMode, queuedSegmentIds, segmentDurationSec, updateProgress])
 
   useEffect(() => {
-    if (!isPlaying || !activeSegment || segmentDurationSec <= 0) {
+    if (hasMedia || !isPlaying || !activeSegment || segmentDurationSec <= 0) {
       return
     }
 
@@ -137,39 +215,16 @@ export function usePracticeController(result: ParseResult) {
         return
       }
 
-      if (playMode === 'segment') {
-        updateProgress(0)
-        return
-      }
-
-      if (playMode === 'compare') {
-        setComparisonSlot((current) => (current === 'A' ? 'B' : 'A'))
-        updateProgress(0)
-        return
-      }
-
-      const activeQueueIndex = queuedSegmentIds.indexOf(activeSegment.id)
-      const nextSegmentId = queuedSegmentIds[activeQueueIndex + 1]
-
-      if (nextSegmentId && orderedSegments.some((segment) => segment.id === nextSegmentId)) {
-        setActiveSegmentId(nextSegmentId)
-        setComparisonSlot('A')
-        updateProgress(0)
-        return
-      }
-
-      updateProgress(segmentDurationSec)
-      setIsPlaying(false)
+      finishCurrentPass()
     }, TIMER_INTERVAL_MS)
 
     return () => window.clearInterval(timer)
   }, [
     activeSegment,
+    finishCurrentPass,
+    hasMedia,
     isPlaying,
-    orderedSegments,
     playbackRate,
-    playMode,
-    queuedSegmentIds,
     segmentDurationSec,
     updateProgress,
   ])
@@ -182,7 +237,7 @@ export function usePracticeController(result: ParseResult) {
 
       setActiveSegmentId(segmentId)
       setQueuedSegmentIds((current) => (current.includes(segmentId) ? current : [...current, segmentId]))
-      setComparisonSlot('A')
+      boundaryHandledRef.current = false
       updateProgress(0)
     },
     [orderedSegments, updateProgress],
@@ -211,7 +266,7 @@ export function usePracticeController(result: ParseResult) {
 
       if (isQueued && activeSegment?.id === segmentId) {
         setActiveSegmentId(nextQueue[0] ?? '')
-        setComparisonSlot('A')
+        boundaryHandledRef.current = false
         updateProgress(0)
       }
     },
@@ -245,7 +300,7 @@ export function usePracticeController(result: ParseResult) {
   const setPlayMode = useCallback(
     (mode: PlaybackMode) => {
       setPlayModeState(mode)
-      setComparisonSlot('A')
+      boundaryHandledRef.current = false
       updateProgress(0)
     },
     [updateProgress],
@@ -257,6 +312,7 @@ export function usePracticeController(result: ParseResult) {
     }
 
     if (!isPlaying && progressRef.current >= segmentDurationSec) {
+      boundaryHandledRef.current = false
       updateProgress(0)
     }
 
@@ -264,9 +320,25 @@ export function usePracticeController(result: ParseResult) {
   }, [activeSegment, isPlaying, segmentDurationSec, updateProgress])
 
   const restart = useCallback(() => {
-    setComparisonSlot('A')
+    boundaryHandledRef.current = false
     updateProgress(0)
   }, [updateProgress])
+
+  const syncProgressFromMedia = useCallback(
+    (mediaTimeSec: number) => {
+      if (!activeSegment || !Number.isFinite(mediaTimeSec)) return
+
+      const nextProgress = Math.min(Math.max(mediaTimeSec - activeSegment.startSec, 0), segmentDurationSec)
+      if (nextProgress >= segmentDurationSec - 0.04) {
+        if (!boundaryHandledRef.current) finishCurrentPass()
+        return
+      }
+
+      if (nextProgress < segmentDurationSec - 0.2) boundaryHandledRef.current = false
+      updateProgress(nextProgress)
+    },
+    [activeSegment, finishCurrentPass, segmentDurationSec, updateProgress],
+  )
 
   const boundedProgressSec = Math.min(Math.max(progressSec, 0), segmentDurationSec)
   const progressPercent = segmentDurationSec > 0 ? (boundedProgressSec / segmentDurationSec) * 100 : 0
@@ -286,7 +358,6 @@ export function usePracticeController(result: ParseResult) {
     progressSec: boundedProgressSec,
     progressPercent,
     currentTimeSec,
-    comparisonSlot,
     selectSegment,
     toggleSegmentQueued,
     setSlotView,
@@ -294,5 +365,6 @@ export function usePracticeController(result: ParseResult) {
     setPlayMode,
     togglePlayback,
     restart,
+    syncProgressFromMedia,
   }
 }

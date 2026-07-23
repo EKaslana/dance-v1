@@ -41,13 +41,50 @@ function isTerminalTask(task: ParseTask) {
   return task.status === 'completed' || task.status === 'failed'
 }
 
+function progressDescription(status: ParseTaskStatus) {
+  const descriptions: Record<ParseTaskStatus, string> = {
+    pending: '视频已进入队列，系统正在准备开始解析。',
+    preprocessing: '正在检查视频并准备解析，请稍候。',
+    rhythm_analyzing: '正在识别音乐节拍和停顿位置，请稍候。',
+    pose_analyzing: '正在分析身体与手部动作，这一步可能需要几分钟。',
+    segmenting: '正在根据节拍和动作变化生成练习片段。',
+    breakdown_generating: '正在整理动作说明和跟练视角，即将完成。',
+    completed: '解析已完成，可以进入结果页查看片段和动作拆解。',
+    failed: '解析已停止，请查看下方的失败说明后重试。',
+  }
+
+  return descriptions[status]
+}
+
+function progressIndicatorState(status: ParseTaskStatus) {
+  if (status === 'completed' || status === 'failed') return status
+  return 'running'
+}
+
+function progressStateLabel(status: ParseTaskStatus) {
+  if (status === 'pending') return '等待开始'
+  if (status === 'completed') return '解析完成'
+  if (status === 'failed') return '处理异常'
+  return '正在解析'
+}
+
+function pipelineStageTone(status: ParseTaskStatus, stageIndex: number) {
+  if (status === 'failed') return 'pending'
+  if (status === 'completed') return 'completed'
+
+  const currentIndex = CONTRACT_SEQUENCE.findIndex((stage) => stage.id === status)
+  if (stageIndex < currentIndex) return 'completed'
+  if (stageIndex === currentIndex) return 'in_progress'
+  return 'pending'
+}
+
 function statusDescription(task: ParseTask, isDevMode: boolean) {
   if (task.status === 'failed') {
     return task.errorMessage ?? STATUS_COPY.failed.detail
   }
 
   if (isDevMode) {
-    return `${STATUS_COPY[task.status].detail} 当前契约进度 ${task.progress}%。`
+    return `${STATUS_COPY[task.status].detail} 当前解析进度 ${task.progress}%。`
   }
 
   return STATUS_COPY[task.status].detail
@@ -65,12 +102,14 @@ export function TaskPage() {
   const [retryingTaskId, setRetryingTaskId] = useState<string | null>(null)
 
   useEffect(() => {
+    if (taskId) return
+
     let isActive = true
 
-    async function loadTaskList() {
+    async function loadLatestTask() {
       try {
         const listedTasks = await parseService.listTasks()
-        if (isActive) setTasks(listedTasks)
+        if (isActive) setTasks(listedTasks.slice(0, 1))
       } catch {
         // Keep the last valid snapshot while the repository is temporarily unavailable.
       } finally {
@@ -78,7 +117,7 @@ export function TaskPage() {
       }
     }
 
-    void loadTaskList()
+    void loadLatestTask()
     return () => {
       isActive = false
     }
@@ -90,17 +129,14 @@ export function TaskPage() {
     const selectedTaskId = taskId
     let isActive = true
     let pollTimer: number | null = null
+    setIsLoading(true)
 
     async function pollSelectedTask() {
       try {
         const nextTask = await parseService.getTask(selectedTaskId)
         if (!isActive) return
 
-        setTasks((current) => {
-          const existingIndex = current.findIndex((task) => task.id === nextTask.id)
-          if (existingIndex === -1) return [nextTask, ...current]
-          return current.map((task) => (task.id === nextTask.id ? nextTask : task))
-        })
+        setTasks([nextTask])
 
         if (!isTerminalTask(nextTask)) {
           pollTimer = window.setTimeout(() => void pollSelectedTask(), 1_500)
@@ -112,6 +148,8 @@ export function TaskPage() {
         ) {
           pollTimer = window.setTimeout(() => void pollSelectedTask(), 1_500)
         }
+      } finally {
+        if (isActive) setIsLoading(false)
       }
     }
 
@@ -194,7 +232,7 @@ export function TaskPage() {
     setRetryingTaskId(task.id)
     try {
       const nextTask = await parseService.retryTask(task)
-      setTasks((current) => [nextTask, ...current])
+      setTasks([nextTask])
       setSearchParams({ task: nextTask.id })
     } catch (error) {
       setRetryError(getParseErrorMessage(error))
@@ -211,7 +249,7 @@ export function TaskPage() {
           title="解析任务页让当前状态与契约顺序可见"
           description={
             isDevMode
-              ? '任务页现已直接使用 SHARED_CONTRACT v1 的细分状态、进度和 resultAvailable，不再使用简化 in_progress 状态。'
+              ? '任务页现已直接使用 SHARED_CONTRACT v1.2 的细分状态、进度和 resultAvailable，不再使用简化 in_progress 状态。'
               : '你可以看到后端当前返回的任务状态，也可以了解完整解析流程的约定顺序。'
           }
           tag={isDevMode ? 'Contract-aligned Task Flow' : undefined}
@@ -236,15 +274,34 @@ export function TaskPage() {
         />
 
         <section className={styles.summaryGrid}>
-          <article className={styles.summaryCard} role="status" aria-live="polite">
+          <article className={styles.summaryCard}>
             <span className={styles.summaryLabel}>当前状态</span>
             <strong>{STATUS_COPY[selectedTask.status].label}</strong>
             <p>{statusDescription(selectedTask, isDevMode)}</p>
           </article>
-          <article className={styles.summaryCard}>
-            <span className={styles.summaryLabel}>契约进度</span>
-            <strong>{selectedTask.progress}%</strong>
-            <p>progress 始终保持 0–100；只有完成后 resultAvailable 才会变为 true。</p>
+          <article className={styles.summaryCard} role="status" aria-live="polite">
+            <div className={styles.progressHeader}>
+              <span className={styles.summaryLabel}>解析进度</span>
+              <span
+                className={styles.progressIndicator}
+                data-state={progressIndicatorState(selectedTask.status)}
+                role="img"
+                aria-label={
+                  selectedTask.status === 'completed'
+                    ? '解析已完成'
+                    : selectedTask.status === 'failed'
+                      ? '解析已停止'
+                      : '解析正在进行'
+                }
+              >
+                {selectedTask.status === 'completed' ? '✓' : selectedTask.status === 'failed' ? '!' : ''}
+              </span>
+            </div>
+            <div className={styles.progressValue}>
+              <strong>{selectedTask.progress}%</strong>
+              <span>{progressStateLabel(selectedTask.status)}</span>
+            </div>
+            <p>{progressDescription(selectedTask.status)}</p>
           </article>
           <article className={styles.summaryCard}>
             <span className={styles.summaryLabel}>当前执行阶段</span>
@@ -256,30 +313,23 @@ export function TaskPage() {
         <section className={styles.taskGrid}>
           <section className={styles.listCard}>
             <div className={styles.sectionHead}>
-              <span className={styles.panelKicker}>Task Queue</span>
-              <h3 className={styles.sectionTitle}>任务列表</h3>
+              <span className={styles.panelKicker}>Current Task</span>
+              <h3 className={styles.sectionTitle}>当前解析任务</h3>
             </div>
             <div className={styles.taskList}>
-              {tasks.map((task) => (
-                <button
-                  key={task.id}
-                  type="button"
-                  className={`${styles.taskItem} ${task.id === selectedTask.id ? styles.taskItemActive : ''}`}
-                  onClick={() => setSearchParams({ task: task.id })}
-                >
-                  <div className={styles.taskMain}>
-                    <span className={`${styles.statusPill} ${styles[`status${statusTone(task.status)}`]}`}>
-                      {STATUS_COPY[task.status].label}
-                    </span>
-                    <strong>{task.source.title}</strong>
-                    <p>{statusDescription(task, isDevMode)}</p>
-                  </div>
-                  <div className={styles.taskMeta}>
-                    <span>{task.progress}%</span>
-                    <span>{task.resultAvailable ? '结果可用' : '结果未就绪'}</span>
-                  </div>
-                </button>
-              ))}
+              <article className={`${styles.taskItem} ${styles.taskItemActive}`}>
+                <div className={styles.taskMain}>
+                  <span className={`${styles.statusPill} ${styles[`status${statusTone(selectedTask.status)}`]}`}>
+                    {STATUS_COPY[selectedTask.status].label}
+                  </span>
+                  <strong>{selectedTask.source.title}</strong>
+                  <p>{statusDescription(selectedTask, isDevMode)}</p>
+                </div>
+                <div className={styles.taskMeta}>
+                  <span>{selectedTask.progress}%</span>
+                  <span>{selectedTask.resultAvailable ? '结果可用' : '结果未就绪'}</span>
+                </div>
+              </article>
             </div>
           </section>
 
@@ -300,15 +350,19 @@ export function TaskPage() {
             </div>
 
             <div className={styles.pipelineList} aria-label="共享契约规定的任务状态顺序">
-              {CONTRACT_SEQUENCE.map((stage, index) => (
-                <article key={stage.id} className={styles.pipelineItem}>
-                  <div className={`${styles.pipelineDot} ${styles.dotpending}`} />
+              {CONTRACT_SEQUENCE.map((stage, index) => {
+                const tone = pipelineStageTone(selectedTask.status, index)
+
+                return (
+                <article key={stage.id} className={styles.pipelineItem} data-state={tone}>
+                  <div className={`${styles.pipelineDot} ${styles[`dot${tone}`]}`} />
                   <div>
                     <strong>{index + 1}. {stage.label}</strong>
                     <p>{stage.detail}</p>
                   </div>
                 </article>
-              ))}
+                )
+              })}
             </div>
 
             <div className={styles.noteCard}>

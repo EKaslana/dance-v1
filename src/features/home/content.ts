@@ -47,7 +47,7 @@ export const practiceHighlights: PracticeHighlight[] = [
     title: '反拍律动补练',
     progress: '上次练到第 3 段 / 72%',
     cue: '先锁脚下，再把肩线提到重拍上。',
-    benefit: '继续练可以直接接上工作台的 A/B 视角对照。',
+    benefit: '继续练可以直接接上工作台的双屏同步示范。',
   },
   {
     id: 'practice-2',

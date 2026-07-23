@@ -1,5 +1,7 @@
 type DisplayVariant = 'generic' | 'task' | 'result'
 
+const internalUploadTitlePattern = /^(?:frontend|backend|probe|upload|test)(?:[-_\s].*)?$/i
+
 function isOpaqueVideoTitle(title: string) {
   const normalized = title.trim()
 
@@ -22,6 +24,10 @@ function isOpaqueVideoTitle(title: string) {
 
 export function getReadableVideoTitle(title: string, style: string, variant: DisplayVariant = 'generic') {
   const normalized = title.trim()
+
+  if (internalUploadTitlePattern.test(normalized)) {
+    return '本地上传舞蹈视频'
+  }
 
   if (!isOpaqueVideoTitle(normalized)) {
     return normalized

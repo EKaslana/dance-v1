@@ -1,4 +1,4 @@
-export type PracticePlayMode = 'compare' | 'segment' | 'continuous'
+export type PracticePlayMode = 'segment' | 'continuous'
 
 export type PracticeNextSegment = {
   id: string

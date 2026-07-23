@@ -643,11 +643,48 @@ export function createParseTask(input: CreateParseTaskInput): ParseTask {
 
 export function saveParseResult(result: ParseResult) {
   if (!isParseResult(result)) {
-    return
+    return false
   }
 
   const existing = readAll().filter((item) => item.taskId !== result.taskId)
-  writeAll([result, ...existing].slice(0, 8))
+  return writeAll([result, ...existing].slice(0, 8))
+}
+
+export function isLocalParseResultRevision(localResult: ParseResult, remoteResult: ParseResult) {
+  if (
+    localResult.taskId !== remoteResult.taskId ||
+    localResult.generatedAt !== remoteResult.generatedAt ||
+    localResult.source.submittedAt !== remoteResult.source.submittedAt ||
+    localResult.summary.durationSec !== remoteResult.summary.durationSec ||
+    localResult.summary.bpm !== remoteResult.summary.bpm ||
+    localResult.summary.beatCount !== remoteResult.summary.beatCount ||
+    localResult.beats.length !== remoteResult.beats.length ||
+    localResult.viewAssets.length !== remoteResult.viewAssets.length
+  ) {
+    return false
+  }
+
+  const hasSameBeats = localResult.beats.every((beat, index) => {
+    const remoteBeat = remoteResult.beats[index]
+    return Boolean(
+      remoteBeat &&
+        beat.id === remoteBeat.id &&
+        beat.timeSec === remoteBeat.timeSec &&
+        beat.emphasis === remoteBeat.emphasis,
+    )
+  })
+  const hasSameViews = localResult.viewAssets.every((asset, index) => {
+    const remoteAsset = remoteResult.viewAssets[index]
+    return Boolean(
+      remoteAsset &&
+        asset.id === remoteAsset.id &&
+        asset.kind === remoteAsset.kind &&
+        asset.status === remoteAsset.status &&
+        asset.mediaUrl === remoteAsset.mediaUrl,
+    )
+  })
+
+  return hasSameBeats && hasSameViews
 }
 
 export function getParseResults() {

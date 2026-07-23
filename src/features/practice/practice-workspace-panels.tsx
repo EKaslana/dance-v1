@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import type { MotionBreakdown, Segment } from '../parse/types'
 import { formatTime } from './practice-format'
 import type { PlaybackMode, PracticeViewOption } from './usePracticeController'
@@ -113,12 +114,18 @@ type VideoSlotProps = {
   segment: Segment
   tone: 'pink' | 'blue'
   isPlaying: boolean
-  isComparisonActive: boolean
+  isMaster: boolean
   isMobileActive: boolean
   progressPercent: number
   currentTimeSec: number
+  mediaUrl: string | null
+  playbackRate: number
+  shouldPlay: boolean
+  isMuted: boolean
+  volume: number
   onViewChange: (slot: 'A' | 'B', viewId: string) => void
   onTogglePlayback: () => void
+  onMasterTimeUpdate: (timeSec: number) => void
 }
 
 export function VideoSlot({
@@ -129,20 +136,66 @@ export function VideoSlot({
   segment,
   tone,
   isPlaying,
-  isComparisonActive,
+  isMaster,
   isMobileActive,
   progressPercent,
   currentTimeSec,
+  mediaUrl,
+  playbackRate,
+  shouldPlay,
+  isMuted,
+  volume,
   onViewChange,
   onTogglePlayback,
+  onMasterTimeUpdate,
 }: VideoSlotProps) {
   const guide = getDirectionGuide(activeView)
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const [mediaError, setMediaError] = useState(false)
+
+  useEffect(() => {
+    setMediaError(false)
+  }, [mediaUrl])
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video || mediaError) return
+
+    video.playbackRate = playbackRate
+    video.muted = isMuted
+    video.volume = volume
+    const driftTolerance = isMaster ? 0.4 : 0.16
+    if (Math.abs(video.currentTime - currentTimeSec) > driftTolerance) {
+      video.currentTime = currentTimeSec
+    }
+
+    if (shouldPlay) {
+      void video.play().catch(() => undefined)
+    } else {
+      video.pause()
+    }
+  }, [currentTimeSec, isMaster, isMuted, mediaError, playbackRate, shouldPlay, volume])
+
+  function handleMediaLoaded() {
+    const video = videoRef.current
+    if (!video) return
+    video.currentTime = currentTimeSec
+    video.playbackRate = playbackRate
+    video.muted = isMuted
+    video.volume = volume
+    if (shouldPlay) void video.play().catch(() => undefined)
+  }
+
+  function handleMediaTimeUpdate() {
+    const video = videoRef.current
+    if (isMaster && video) onMasterTimeUpdate(video.currentTime)
+  }
 
   return (
     <section
       className={`${styles.panel} ${styles.videoPanel}`}
       data-tone={tone}
-      data-comparison-active={isComparisonActive}
+      data-master={isMaster}
       data-mobile-active={isMobileActive}
       aria-labelledby={`video-${tone}-title`}
     >
@@ -151,7 +204,7 @@ export function VideoSlot({
           <span className={styles.kicker}>{label}</span>
           <h3 id={`video-${tone}-title`}>{activeView.label}</h3>
         </div>
-        <span className={styles.liveDot}>{isComparisonActive ? '当前示范' : '同步'}</span>
+        <span className={styles.liveDot}>{isMaster ? (isMuted ? '主画面 · 静音' : '主画面 · 声音') : '同步画面 · 静音'}</span>
       </header>
 
       <div className={styles.modeTabs} role="group" aria-label={`${label}视角`}>
@@ -169,19 +222,41 @@ export function VideoSlot({
 
       <div className={styles.videoStage} data-mirrored={activeView.mirrored} data-playing={isPlaying}>
         <div className={styles.stageGrid} aria-hidden="true" />
-        <div className={styles.figure} aria-hidden="true">
-          <span className={styles.figureHead} />
-          <span className={styles.figureBody} />
-          <span className={styles.figureArmLeft} />
-          <span className={styles.figureArmRight} />
-        </div>
+        {mediaUrl && !mediaError ? (
+          <video
+            ref={videoRef}
+            className={styles.practiceVideo}
+            src={mediaUrl}
+            muted={isMuted}
+            playsInline
+            preload="auto"
+            onLoadedMetadata={handleMediaLoaded}
+            onTimeUpdate={handleMediaTimeUpdate}
+            onEnded={handleMediaTimeUpdate}
+            onError={() => setMediaError(true)}
+          >
+            当前浏览器无法播放该视频。
+          </video>
+        ) : mediaUrl && mediaError ? (
+          <div className={styles.mediaError} role="alert">
+            <strong>视频加载失败</strong>
+            <span>结构化动作提示仍然可用，请刷新或检查媒体服务。</span>
+          </div>
+        ) : (
+          <div className={styles.figure} aria-hidden="true">
+            <span className={styles.figureHead} />
+            <span className={styles.figureBody} />
+            <span className={styles.figureArmLeft} />
+            <span className={styles.figureArmRight} />
+          </div>
+        )}
         <span className={styles.slotBadge}>{slot} · {activeView.mirrored ? 'Mirror' : activeView.kind}</span>
         <span className={styles.directionBadge}>{guide.direction}</span>
         <button
           type="button"
           className={styles.playButton}
           onClick={onTogglePlayback}
-          aria-label={isPlaying ? `暂停${label}` : `播放${label}`}
+          aria-label={isPlaying ? '暂停双屏视频' : '播放双屏视频'}
         >
           <span aria-hidden="true">{isPlaying ? 'Ⅱ' : '▶'}</span>
         </button>
@@ -285,6 +360,8 @@ type ControlBarProps = {
   playMode: PlaybackMode
   progressPercent: number
   currentTimeSec: number
+  isMuted: boolean
+  volume: number
   canComplete: boolean
   completionRecorded: boolean
   onTogglePlayback: () => void
@@ -292,10 +369,11 @@ type ControlBarProps = {
   onCompleteSegment: () => void
   onPlaybackRateChange: (rate: number) => void
   onPlayModeChange: (mode: PlaybackMode) => void
+  onToggleMute: () => void
+  onVolumeChange: (volume: number) => void
 }
 
 const playbackModes: { id: PlaybackMode; label: string }[] = [
-  { id: 'compare', label: 'A/B 对照循环' },
   { id: 'segment', label: '单段循环' },
   { id: 'continuous', label: '连续播放' },
 ]
@@ -307,6 +385,8 @@ export function ControlBar({
   playMode,
   progressPercent,
   currentTimeSec,
+  isMuted,
+  volume,
   canComplete,
   completionRecorded,
   onTogglePlayback,
@@ -314,6 +394,8 @@ export function ControlBar({
   onCompleteSegment,
   onPlaybackRateChange,
   onPlayModeChange,
+  onToggleMute,
+  onVolumeChange,
 }: ControlBarProps) {
   return (
     <section className={styles.controlBar} aria-label="练习控制条">
@@ -341,6 +423,30 @@ export function ControlBar({
         <span className={styles.progressTime}>{formatTime(currentTimeSec)} / {formatTime(segment.endSec)}</span>
       </div>
       <div className={styles.controlOptions}>
+        <div className={styles.audioControl}>
+          <button
+            type="button"
+            aria-pressed={isMuted}
+            aria-label={isMuted ? '开启练习视频声音' : '将练习视频静音'}
+            onClick={onToggleMute}
+          >
+            <span aria-hidden="true">{isMuted ? '🔇' : '🔊'}</span>
+            {isMuted ? '开启声音' : '静音'}
+          </button>
+          <label>
+            <span className={styles.groupLabel}>音量</span>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={volume}
+              aria-label="练习视频音量"
+              onChange={(event) => onVolumeChange(Number(event.target.value))}
+            />
+            <output>{isMuted ? '静音' : `${Math.round(volume * 100)}%`}</output>
+          </label>
+        </div>
         <div className={styles.controlGroup} role="group" aria-label="播放速度">
           <span className={styles.groupLabel}>速度</span>
           {[0.5, 0.75, 1].map((rate) => (

@@ -7,16 +7,29 @@ import {
 } from './store'
 import type {
   CreateParseTaskInput,
+  HandPoseData,
   ParseResult,
   ParseTask,
+  Skeleton3DData,
+  VocalInterval,
 } from './types'
-import { isApiError, isParseResult, isParseTask } from './validation'
+import {
+  isApiError,
+  isHandPoseData,
+  isParseResult,
+  isParseTask,
+  isSkeleton3DData,
+} from './validation'
 
 export interface ParseRepository {
   createTask(input: CreateParseTaskInput): Promise<ParseTask>
   listTasks(): Promise<ParseTask[]>
   getTask(taskId: string): Promise<ParseTask>
   getResult(taskId: string): Promise<ParseResult>
+  getHandPose(taskId: string): Promise<HandPoseData>
+  getSkeleton3d(taskId: string): Promise<Skeleton3DData>
+  getVideoUrl(taskId: string): string | null
+  resolveMediaUrl(mediaUrl: string): string
   retryTask?(taskId: string): Promise<ParseTask>
 }
 
@@ -55,6 +68,34 @@ function assertCreateTaskInput(input: CreateParseTaskInput) {
       '创建解析任务时必须且只能提供一个视频文件或视频链接。',
     )
   }
+
+  assertVocalIntervals(input.vocalIntervals)
+}
+
+export function assertVocalIntervals(intervals: VocalInterval[] | undefined) {
+  if (intervals === undefined) return
+
+  if (!Array.isArray(intervals) || intervals.length > 512) {
+    throw new ParseRepositoryError('INVALID_INPUT', '人声保护区间不能超过 512 段。')
+  }
+
+  for (const interval of intervals) {
+    const confidenceValid =
+      interval.confidence === undefined ||
+      (Number.isFinite(interval.confidence) && interval.confidence >= 0 && interval.confidence <= 1)
+    if (
+      !Number.isFinite(interval.startSec) ||
+      !Number.isFinite(interval.endSec) ||
+      interval.startSec < 0 ||
+      interval.startSec >= interval.endSec ||
+      !confidenceValid
+    ) {
+      throw new ParseRepositoryError(
+        'INVALID_INPUT',
+        '人声保护区间需要满足开始时间小于结束时间，置信度位于 0 到 1。',
+      )
+    }
+  }
 }
 
 export function createParseTaskFormData(input: CreateParseTaskInput) {
@@ -69,6 +110,9 @@ export function createParseTaskFormData(input: CreateParseTaskInput) {
 
   const title = input.title?.trim()
   if (title) formData.append('title', title)
+  if (input.vocalIntervals?.length) {
+    formData.append('vocalIntervals', JSON.stringify(input.vocalIntervals))
+  }
 
   return formData
 }
@@ -80,10 +124,18 @@ export function createParseTaskRequest(input: CreateParseTaskInput): RequestInit
   }
 }
 
+const mockVideoUrls = new Map<string, string>()
+
 const mockRepository: ParseRepository = {
   async createTask(input) {
     assertCreateTaskInput(input)
-    return createMockTask(input)
+    const task = createMockTask(input)
+
+    if ('file' in input && input.file && typeof URL.createObjectURL === 'function') {
+      mockVideoUrls.set(task.id, URL.createObjectURL(input.file))
+    }
+
+    return task
   },
 
   async listTasks() {
@@ -115,6 +167,28 @@ const mockRepository: ParseRepository = {
     })
   },
 
+  async getHandPose(taskId) {
+    throw new ParseRepositoryError('ASSET_NOT_AVAILABLE', '演示任务没有真实手部关键点资产。', {
+      details: { taskId },
+      status: 404,
+    })
+  },
+
+  async getSkeleton3d(taskId) {
+    throw new ParseRepositoryError('ASSET_NOT_AVAILABLE', '演示任务没有真实三维骨架资产。', {
+      details: { taskId },
+      status: 404,
+    })
+  },
+
+  getVideoUrl(taskId) {
+    return mockVideoUrls.get(taskId) ?? null
+  },
+
+  resolveMediaUrl(mediaUrl) {
+    return mediaUrl
+  },
+
   async retryTask(taskId) {
     const task = retryMockTask(taskId)
     if (!task) throw missingTaskError(taskId)
@@ -125,6 +199,19 @@ const mockRepository: ParseRepository = {
 function joinApiPath(baseUrl: string, path: string) {
   const normalizedBase = baseUrl.replace(/\/$/, '')
   return `${normalizedBase}${path}`
+}
+
+export function buildParseTaskVideoUrl(baseUrl: string, taskId: string) {
+  return joinApiPath(baseUrl, `/parse-tasks/${encodeURIComponent(taskId)}/video`)
+}
+
+export function resolveParseMediaUrl(baseUrl: string, mediaUrl: string) {
+  try {
+    return new URL(mediaUrl).toString()
+  } catch {
+    if (!baseUrl) return mediaUrl
+    return joinApiPath(baseUrl, mediaUrl.startsWith('/') ? mediaUrl : `/${mediaUrl}`)
+  }
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -195,6 +282,30 @@ function createApiRepository(baseUrl: string): ParseRepository {
         throw invalidResponseError('任务结果接口返回了不符合共享契约的数据。')
       }
       return payload
+    },
+
+    async getHandPose(taskId) {
+      const payload = await request(`/parse-tasks/${encodeURIComponent(taskId)}/hand-pose`)
+      if (!isHandPoseData(payload) || payload.taskId !== taskId) {
+        throw invalidResponseError('手部关键点接口返回了不符合共享契约的数据。')
+      }
+      return payload
+    },
+
+    async getSkeleton3d(taskId) {
+      const payload = await request(`/parse-tasks/${encodeURIComponent(taskId)}/skeleton3d`)
+      if (!isSkeleton3DData(payload) || payload.taskId !== taskId) {
+        throw invalidResponseError('三维骨架接口返回了不符合共享契约的数据。')
+      }
+      return payload
+    },
+
+    getVideoUrl(taskId) {
+      return buildParseTaskVideoUrl(baseUrl, taskId)
+    },
+
+    resolveMediaUrl(mediaUrl) {
+      return resolveParseMediaUrl(baseUrl, mediaUrl)
     },
   }
 }

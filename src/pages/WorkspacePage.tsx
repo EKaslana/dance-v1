@@ -4,8 +4,9 @@ import { PageFrame } from '../components/layout/PageFrame'
 import { PageHero } from '../components/layout/PageHero'
 import { DemoFlow } from '../features/demo-flow/DemoFlow'
 import { useDevMode } from '../features/dev-mode/useDevMode'
+import { parseRepositoryKind } from '../features/parse/repository'
 import { parseService } from '../features/parse/service'
-import { getParseResult, saveParseResult } from '../features/parse/store'
+import { getParseResult, isLocalParseResultRevision, saveParseResult } from '../features/parse/store'
 import type { ParseResult } from '../features/parse/types'
 import { demoPracticeResult } from '../features/practice/demoResult'
 import { PracticeWorkspace } from '../features/practice/PracticeWorkspace'
@@ -17,8 +18,9 @@ export function WorkspacePage() {
   const [searchParams] = useSearchParams()
   const taskId = searchParams.get('task')
   const cachedResult = useMemo(() => getParseResult(taskId), [taskId])
-  const [savedResult, setSavedResult] = useState<ParseResult | null>(cachedResult)
-  const [isResultLoading, setIsResultLoading] = useState(Boolean(taskId && !cachedResult))
+  const shouldRefreshFromApi = parseRepositoryKind === 'api' && Boolean(taskId)
+  const [savedResult, setSavedResult] = useState<ParseResult | null>(shouldRefreshFromApi ? null : cachedResult)
+  const [isResultLoading, setIsResultLoading] = useState(Boolean(taskId && (!cachedResult || shouldRefreshFromApi)))
   const result = savedResult ?? demoPracticeResult
   const isDemo = !savedResult && !taskId
   const hasMissingTask = Boolean(taskId && !savedResult && !isResultLoading)
@@ -34,9 +36,9 @@ export function WorkspacePage() {
     let isActive = true
     const localResult = getParseResult(taskId)
 
-    setSavedResult(localResult)
+    setSavedResult(shouldRefreshFromApi ? null : localResult)
 
-    if (localResult || !taskId) {
+    if (!taskId || (localResult && !shouldRefreshFromApi)) {
       setIsResultLoading(false)
       return () => {
         isActive = false
@@ -48,8 +50,12 @@ export function WorkspacePage() {
       .getResult(taskId)
       .then((nextResult) => {
         if (!isActive) return
-        saveParseResult(nextResult)
-        setSavedResult(nextResult)
+        const displayResult =
+          localResult && isLocalParseResultRevision(localResult, nextResult)
+            ? localResult
+            : nextResult
+        saveParseResult(displayResult)
+        setSavedResult(displayResult)
       })
       .catch(() => {
         if (isActive) setSavedResult(null)
@@ -61,7 +67,7 @@ export function WorkspacePage() {
     return () => {
       isActive = false
     }
-  }, [taskId])
+  }, [shouldRefreshFromApi, taskId])
 
   return (
     <PageFrame
@@ -72,12 +78,12 @@ export function WorkspacePage() {
           description={
             isDevMode
               ? 'Step 8 把结果页选中的解析任务带入同一套练习状态，完成后继续写入 Step 7 成长记录。'
-              : '小白可以先用 0.75× 慢速看清手势，再切背面视角同方向跟练，一次只攻克一段。'
+              : '小白可以先用 0.75× 慢速看清手势，再切原视频镜像按同侧方向跟练，一次只攻克一段。'
           }
           tag={isDevMode ? 'Step 8 Practice Handoff' : undefined}
           asideTitle="为什么小白跟得上"
           asideText="片段、双视角、慢速、循环和动作提示共用同一进度，不需要在多个工具之间来回找拍子。"
-          asideSteps={['一次只选一个练习片段', '用 0.75× 和背面视角跟练', '主动完成后进入成长摘要']}
+          asideSteps={['一次只选一个练习片段', '用 0.75× 和原视频镜像跟练', '主动完成后进入成长摘要']}
         />
       }
     >

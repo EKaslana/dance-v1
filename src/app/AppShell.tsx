@@ -1,4 +1,4 @@
-import { type MouseEvent, useEffect, useRef } from 'react'
+import { type MouseEvent, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { useDevMode } from '../features/dev-mode/useDevMode'
 import { TopLineNav } from '../components/navigation/TopLineNav'
@@ -23,9 +23,17 @@ export function AppShell() {
   const { isDevMode, toggleDevMode } = useDevMode()
   const location = useLocation()
   const mainRef = useRef<HTMLElement>(null)
-  const isH5Preview =
+  const hasH5Query =
     new URLSearchParams(location.search).get('h5') === '1' ||
     new URLSearchParams(window.location.search).get('h5') === '1'
+  const hasWebQuery =
+    new URLSearchParams(location.search).get('h5') === '0' ||
+    new URLSearchParams(window.location.search).get('h5') === '0'
+  const [isH5Preview, setIsH5Preview] = useState(() => {
+    if (hasH5Query) return true
+    if (hasWebQuery) return false
+    return window.localStorage.getItem('dance-display-mode') === 'h5'
+  })
   const pageName = pageNames[location.pathname] ?? '页面未找到'
   const taskId = new URLSearchParams(location.search).get('task')
   const scopedSearchParams = new URLSearchParams(location.search)
@@ -41,6 +49,19 @@ export function AppShell() {
   useEffect(() => {
     mainRef.current?.focus({ preventScroll: true })
   }, [location.pathname, location.search])
+
+  useEffect(() => {
+    if (hasH5Query) {
+      setIsH5Preview(true)
+      window.localStorage.setItem('dance-display-mode', 'h5')
+      return
+    }
+
+    if (hasWebQuery) {
+      setIsH5Preview(false)
+      window.localStorage.setItem('dance-display-mode', 'web')
+    }
+  }, [hasH5Query, hasWebQuery])
 
   useEffect(() => {
     document.documentElement.classList.toggle('h5-preview', isH5Preview)
@@ -89,7 +110,11 @@ export function AppShell() {
             <a className={styles.h5Link} href={`#${location.pathname}?${new URLSearchParams({ ...Object.fromEntries(scopedSearchParams), h5: '1' })}`}>
               H5 版
             </a>
-          ) : null}
+          ) : (
+            <a className={styles.h5Link} href={`#${location.pathname}?${new URLSearchParams({ ...Object.fromEntries(scopedSearchParams), h5: '0' })}`}>
+              Web 版
+            </a>
+          )}
           <button className={styles.modeToggle} type="button" onClick={toggleDevMode}>
             {isDevMode ? '切换到用户视图' : '切换到开发视图'}
           </button>

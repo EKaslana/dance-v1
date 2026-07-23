@@ -18,6 +18,22 @@ export const parseService = {
     return parseRepository.getResult(taskId)
   },
 
+  getHandPose(taskId: string) {
+    return parseRepository.getHandPose(taskId)
+  },
+
+  getSkeleton3d(taskId: string) {
+    return parseRepository.getSkeleton3d(taskId)
+  },
+
+  getVideoUrl(taskId: string) {
+    return parseRepository.getVideoUrl(taskId)
+  },
+
+  resolveMediaUrl(mediaUrl: string) {
+    return parseRepository.resolveMediaUrl(mediaUrl)
+  },
+
   async listAvailableResults(tasks: ParseTask[]): Promise<ParseResult[]> {
     const completedTasks = tasks.filter((task) => task.resultAvailable)
     const responses = await Promise.allSettled(

@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { parseService } from '../parse/service'
 import type { ParseResult } from '../parse/types'
+import { useHandPoseData } from '../parse/useHandPoseData'
 import { savePracticeCompletion } from '../progress/store'
 import type { PracticeRecord } from '../progress/types'
 import {
@@ -23,11 +25,18 @@ export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: Practi
   const navigate = useNavigate()
   const [completionRecord, setCompletionRecord] = useState<PracticeRecord | null>(null)
   const [mobileSlot, setMobileSlot] = useState<'A' | 'B'>('A')
+  const [isAudioMuted, setIsAudioMuted] = useState(false)
+  const [audioVolume, setAudioVolume] = useState(0.7)
   const [isGuideVisible, setIsGuideVisible] = useState(() => {
     if (typeof window === 'undefined') return true
     return window.localStorage.getItem('dance-h5-guide-dismissed') !== 'true'
   })
-  const controller = usePracticeController(result)
+  const sourceMediaUrl = isDemo ? null : parseService.getVideoUrl(result.taskId)
+  const handPoseData = useHandPoseData(isDemo ? null : result)
+  const controller = usePracticeController(result, {
+    hasMedia: Boolean(sourceMediaUrl),
+    handPoseData,
+  })
   const {
     orderedSegments,
     activeSegment,
@@ -41,7 +50,6 @@ export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: Practi
     isPlaying,
     progressPercent,
     currentTimeSec,
-    comparisonSlot,
     selectSegment,
     toggleSegmentQueued,
     setSlotView,
@@ -49,7 +57,13 @@ export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: Practi
     setPlayMode,
     togglePlayback,
     restart,
+    syncProgressFromMedia,
   } = controller
+
+  useEffect(() => {
+    setIsAudioMuted(false)
+    setAudioVolume(0.7)
+  }, [result.taskId])
 
   if (!activeSegment || !slotAView || !slotBView) {
     return <div className={styles.emptyState} role="status">当前解析结果缺少可练习片段或视角资源。</div>
@@ -85,6 +99,24 @@ export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: Practi
     window.localStorage.setItem('dance-h5-guide-dismissed', 'true')
   }
 
+  const getViewMediaUrl = (view: typeof slotAView) => {
+    if (view?.asset.status === 'ready' && view.asset.mediaUrl) {
+      return parseService.resolveMediaUrl(view.asset.mediaUrl)
+    }
+
+    if (view?.kind === 'source' || view?.mirrored) {
+      return sourceMediaUrl
+    }
+
+    return null
+  }
+
+  const handleAudioVolumeChange = (nextVolume: number) => {
+    const normalizedVolume = Math.min(Math.max(nextVolume, 0), 1)
+    setAudioVolume(normalizedVolume)
+    setIsAudioMuted(normalizedVolume === 0)
+  }
+
   return (
     <div className={styles.workspace}>
       <header className={styles.workspaceHeader}>
@@ -92,7 +124,7 @@ export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: Practi
           <span className={styles.sourceLabel}>{isDemo ? '契约兼容交互演示' : '当前解析结果'}</span>
           <h2>{result.source.title}</h2>
           <p className={styles.sessionStatus} aria-live="polite">
-            {isPlaying ? `${playbackRate}× 播放中` : '已暂停'} · {playMode === 'compare' ? `A/B 对照 · 当前 ${comparisonSlot}` : playMode === 'segment' ? '单段循环' : '连续播放'}
+            {isPlaying ? `${playbackRate}× 双屏同步播放` : '双屏已暂停'} · {playMode === 'segment' ? '单段循环' : '连续播放'}
           </p>
         </div>
         <dl className={styles.summaryList}>
@@ -144,12 +176,18 @@ export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: Practi
           segment={activeSegment}
           tone="pink"
           isPlaying={isPlaying}
-          isComparisonActive={playMode === 'compare' && comparisonSlot === 'A'}
+          isMaster
           isMobileActive={mobileSlot === 'A'}
           progressPercent={progressPercent}
           currentTimeSec={currentTimeSec}
+          mediaUrl={getViewMediaUrl(slotAView)}
+          playbackRate={playbackRate}
+          shouldPlay={isPlaying}
+          isMuted={isAudioMuted}
+          volume={audioVolume}
           onViewChange={setSlotView}
           onTogglePlayback={togglePlayback}
+          onMasterTimeUpdate={syncProgressFromMedia}
         />
         <VideoSlot
           label="03 · Video B"
@@ -159,12 +197,18 @@ export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: Practi
           segment={activeSegment}
           tone="blue"
           isPlaying={isPlaying}
-          isComparisonActive={playMode === 'compare' && comparisonSlot === 'B'}
+          isMaster={false}
           isMobileActive={mobileSlot === 'B'}
           progressPercent={progressPercent}
           currentTimeSec={currentTimeSec}
+          mediaUrl={getViewMediaUrl(slotBView)}
+          playbackRate={playbackRate}
+          shouldPlay={isPlaying}
+          isMuted
+          volume={audioVolume}
           onViewChange={setSlotView}
           onTogglePlayback={togglePlayback}
+          onMasterTimeUpdate={syncProgressFromMedia}
         />
         <BreakdownPanel segment={activeSegment} breakdown={breakdown} guideView={slotBView} />
       </div>
@@ -176,6 +220,8 @@ export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: Practi
         playMode={playMode}
         progressPercent={progressPercent}
         currentTimeSec={currentTimeSec}
+        isMuted={isAudioMuted}
+        volume={audioVolume}
         canComplete={progressPercent >= 80 && !completionRecord}
         completionRecorded={Boolean(completionRecord)}
         onTogglePlayback={togglePlayback}
@@ -183,6 +229,8 @@ export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: Practi
         onCompleteSegment={handleCompleteSegment}
         onPlaybackRateChange={setPlaybackRate}
         onPlayModeChange={setPlayMode}
+        onToggleMute={() => setIsAudioMuted((current) => !current)}
+        onVolumeChange={handleAudioVolumeChange}
       />
 
       {completionRecord ? (

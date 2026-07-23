@@ -7,7 +7,7 @@ import type {
 
 export const PRACTICE_RECORDS_STORAGE_KEY = 'dance-practice-records-v1'
 
-const PLAY_MODES: PracticePlayMode[] = ['compare', 'segment', 'continuous']
+const PLAY_MODES: PracticePlayMode[] = ['segment', 'continuous']
 
 function getStorage(): Storage | null {
   if (typeof window === 'undefined') {

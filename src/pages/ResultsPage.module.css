@@ -81,8 +81,6 @@
 }
 
 .previewCard,
-.beatCard,
-.timelineCard,
 .toolsCard,
 .assetsCard,
 .listCard,
@@ -98,8 +96,21 @@
     rgba(13, 11, 30, 0.55);
 }
 
+.correctionWorkspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(420px, 0.85fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
 .previewCard {
-  grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.95fr);
+  grid-template-columns: 1fr;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.correctionWorkspace > * {
+  min-width: 0;
 }
 
 .previewColumn,
@@ -154,6 +165,161 @@
   gap: 12px;
 }
 
+.integratedTimeline {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.timelineHeader {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.timelineHeader > div:first-child {
+  display: grid;
+  gap: 6px;
+}
+
+.timelineContext {
+  display: flex;
+  align-items: start;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.timelineContext > div {
+  display: grid;
+  gap: 3px;
+  max-width: 30rem;
+}
+
+.timelineContext strong {
+  color: var(--text-primary);
+  font-size: 0.84rem;
+}
+
+.timelineContext span {
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+.timelineViewport {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding: 4px 0 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(104, 184, 255, 0.35) transparent;
+}
+
+.integratedTimelineRail {
+  position: relative;
+  min-width: 680px;
+  height: 112px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    rgba(4, 5, 16, 0.52);
+  background-size: 10% 100%;
+}
+
+.timelineSegment {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-width: 72px;
+  padding: 10px 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.timelineSegment strong,
+.timelineSegment span,
+.timelineSegment small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timelineSegment strong {
+  font-size: 0.82rem;
+}
+
+.timelineSegment span,
+.timelineSegment small {
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+}
+
+.timelineSegmentActive {
+  border-color: rgba(104, 184, 255, 0.62);
+  box-shadow: 0 0 0 1px rgba(104, 184, 255, 0.18);
+}
+
+.timelineSegmentSelected {
+  z-index: 1;
+  border-color: rgba(123, 255, 202, 0.72);
+  box-shadow: 0 0 0 2px rgba(123, 255, 202, 0.14);
+  transform: translateY(-2px);
+}
+
+.timelinePlayhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 2px;
+  background: #fff;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.72);
+  pointer-events: none;
+}
+
+.timelinePlayhead::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  content: '';
+  transform: translate(-50%, -50%);
+}
+
+.timelineFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.timelineFooter strong {
+  color: var(--accent-green);
+  font-size: 0.8rem;
+  text-align: right;
+}
+
 .previewStage {
   position: relative;
   min-height: 260px;
@@ -167,17 +333,36 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.previewScopeBadge {
+.previewStage[data-has-video='true'] {
+  background: #05050b;
+}
+
+.sourceVideo {
   position: absolute;
-  top: 16px;
-  left: 16px;
-  z-index: 2;
-  padding: 0.42rem 0.72rem;
-  border-radius: 999px;
-  background: rgba(7, 10, 26, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #05050b;
+}
+
+.videoUnavailable {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  padding: 32px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.videoUnavailable strong {
   color: var(--text-primary);
-  font-size: 0.8rem;
+}
+
+.videoUnavailable span {
+  max-width: 30rem;
 }
 
 .previewStageGlow {
@@ -190,48 +375,6 @@
   filter: blur(10px);
 }
 
-.previewStageContent {
-  position: absolute;
-  left: 18px;
-  right: 18px;
-  bottom: 18px;
-  display: grid;
-  gap: 8px;
-  padding: 16px;
-  border-radius: 18px;
-  background: rgba(6, 7, 18, 0.68);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(10px);
-  z-index: 2;
-}
-
-.previewStageHeader {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: center;
-}
-
-.previewStageHeader span {
-  color: var(--text-secondary);
-  font-size: 0.82rem;
-}
-
-.previewStageHeader strong {
-  font-size: 1rem;
-}
-
-.previewStageContent p {
-  margin: 0;
-  color: var(--text-secondary);
-}
-
-.previewStageHint {
-  color: var(--text-secondary);
-  font-size: 0.8rem;
-  line-height: 1.5;
-}
-
 .previewPlayline {
   position: absolute;
   top: 0;
@@ -241,6 +384,61 @@
   background: linear-gradient(180deg, rgba(123, 255, 202, 0), rgba(123, 255, 202, 0.88), rgba(123, 255, 202, 0));
   box-shadow: 0 0 20px rgba(123, 255, 202, 0.35);
   z-index: 1;
+}
+
+.videoVolumeBar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.videoMuteButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0.5rem 0.72rem;
+  border: 1px solid rgba(104, 184, 255, 0.24);
+  border-radius: 12px;
+  background: rgba(104, 184, 255, 0.09);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.videoMuteButton:focus-visible,
+.videoVolumeControl input:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 3px;
+}
+
+.videoVolumeControl {
+  display: grid;
+  grid-template-columns: auto minmax(120px, 1fr) 3rem;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.videoVolumeControl input {
+  width: 100%;
+  accent-color: var(--accent-blue);
+  cursor: pointer;
+}
+
+.videoVolumeControl output {
+  color: var(--text-primary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .previewCueRow {
@@ -307,10 +505,36 @@
 }
 
 .countBadgeRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
   gap: 10px;
+}
+
+.previewScopeSummary {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 0.68rem 0.82rem;
+  border: 1px solid rgba(123, 255, 202, 0.18);
+  border-radius: 18px;
+  background: rgba(123, 255, 202, 0.055);
+}
+
+.previewScopeSummary strong {
+  color: var(--text-primary);
+  font-size: 0.86rem;
+}
+
+.previewScopeSummary span,
+.previewScopeSummary small {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.previewScopeSummary small {
+  color: var(--accent-green);
 }
 
 .countBadge,
@@ -758,6 +982,33 @@
   background: rgba(255, 255, 255, 0.03);
 }
 
+.segmentPicker {
+  display: grid;
+  gap: 8px;
+}
+
+.segmentPicker select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.72rem 2.2rem 0.72rem 0.78rem;
+  border: 1px solid rgba(104, 184, 255, 0.28);
+  border-radius: 12px;
+  background: rgba(8, 9, 24, 0.88);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.segmentPicker select:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
+.pickerSummary {
+  color: var(--accent-green);
+  font-size: 0.78rem;
+}
+
 .selectedSegmentList,
 .boundaryGrid {
   display: grid;
@@ -765,8 +1016,8 @@
 }
 
 .boundaryGrid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
   align-items: start;
 }
 
@@ -775,12 +1026,7 @@
 }
 
 .boundaryRow + .boundaryRow::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -12px;
-  border-left: 1px dashed rgba(255, 255, 255, 0.16);
-  content: '';
+  display: none;
 }
 
 .selectedSegmentItem {
@@ -856,6 +1102,11 @@
   gap: 8px;
 }
 
+.boundaryRow + .boundaryRow {
+  padding-top: 12px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.16);
+}
+
 .boundaryRow > span {
   color: var(--text-secondary);
   font-size: 0.82rem;
@@ -894,12 +1145,16 @@
 .boundaryActions {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 
 .miniActionButton {
-  padding: 0.72rem 0.6rem;
+  min-height: 32px;
+  padding: 0.36rem 0.4rem;
   background: rgba(255, 255, 255, 0.03);
+  font-size: 0.7rem;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .toggleRow,
@@ -918,7 +1173,8 @@
 
 .toggleButton,
 .actionButton,
-.actionButtonGhost {
+.actionButtonGhost,
+.applyCorrectionButton {
   padding: 0.78rem 0.88rem;
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -932,7 +1188,8 @@
 }
 
 .actionButton:disabled,
-.actionButtonGhost:disabled {
+.actionButtonGhost:disabled,
+.applyCorrectionButton:disabled {
   cursor: not-allowed;
   opacity: 0.42;
   transform: none;
@@ -941,6 +1198,7 @@
 .toggleButton:hover,
 .actionButton:hover,
 .actionButtonGhost:hover,
+.applyCorrectionButton:hover,
 .previewCueChip:hover,
 .selectedSegmentMain:hover,
 .selectedSegmentRemove:hover,
@@ -957,6 +1215,14 @@
 
 .actionButtonGhost {
   background: rgba(255, 255, 255, 0.01);
+}
+
+.applyCorrectionButton {
+  grid-column: 1 / -1;
+  background: rgba(123, 255, 202, 0.13);
+  border-color: rgba(123, 255, 202, 0.42);
+  color: var(--text-primary);
+  font-weight: 800;
 }
 
 .toolStatus {
@@ -993,6 +1259,12 @@
 
 .toolsCard {
   gap: 12px;
+  position: relative;
+  top: auto;
+  max-height: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(104, 184, 255, 0.35) transparent;
 }
 
 .toolGroup,
@@ -1118,7 +1390,7 @@
 
 @media (max-width: 1040px) {
   .previewCard,
-  .splitRow,
+  .correctionWorkspace,
   .assetGrid,
   .breakdownGrid {
     grid-template-columns: 1fr;
@@ -1137,8 +1409,10 @@
     justify-content: flex-start;
   }
 
-  .splitRow {
-    grid-template-columns: 1fr;
+  .toolsCard {
+    position: static;
+    max-height: none;
+    overflow: visible;
   }
 
   .toolPair {
@@ -1161,7 +1435,6 @@
   .previewSidebar,
   .beatCard,
   .timelineCard,
-  .toolsCard,
   .assetsCard,
   .listCard,
   .pipelineCard {
@@ -1194,6 +1467,31 @@
     border-radius: 16px;
   }
 
+  .toolsCard {
+    display: flex;
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .timelineHeader,
+  .timelineContext,
+  .timelineFooter {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .timelineContext {
+    justify-content: start;
+  }
+
+  .timelineFooter strong {
+    text-align: left;
+  }
+
+  .integratedTimelineRail {
+    min-width: 560px;
+  }
+
   .previewTitle {
     display: -webkit-box;
     overflow: hidden;
@@ -1215,18 +1513,18 @@
     border-radius: 14px;
   }
 
-  .previewStageContent {
-    right: 12px;
-    bottom: 12px;
-    left: 12px;
-    gap: 6px;
-    padding: 12px;
-    border-radius: 12px;
+  .videoVolumeBar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
   }
 
-  .previewStageHint,
-  .previewStageContent p {
-    font-size: 0.76rem;
+  .videoMuteButton {
+    justify-content: center;
+  }
+
+  .videoVolumeControl {
+    grid-template-columns: auto minmax(0, 1fr) 3rem;
   }
 
   .previewCueRow {
@@ -1257,6 +1555,14 @@
 
   .boundaryValueRow {
     grid-template-columns: 1fr;
+  }
+
+  .boundaryGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .boundaryRow + .boundaryRow::before {
+    display: none;
   }
 
   .beatTrack {
@@ -1307,7 +1613,6 @@
 :global(.h5-preview) .previewSidebar,
 :global(.h5-preview) .beatCard,
 :global(.h5-preview) .timelineCard,
-:global(.h5-preview) .toolsCard,
 :global(.h5-preview) .assetsCard,
 :global(.h5-preview) .listCard,
 :global(.h5-preview) .pipelineCard {
@@ -1341,6 +1646,50 @@
   border-radius: 16px;
 }
 
+:global(.h5-preview) .correctionWorkspace {
+  grid-template-columns: 1fr;
+}
+
+:global(.h5-preview) .toolsCard {
+  display: flex;
+  position: static;
+  max-height: none;
+  overflow: visible;
+  padding: 16px;
+  border-radius: 16px;
+}
+
+:global(.h5-preview) .timelineHeader,
+:global(.h5-preview) .timelineContext,
+:global(.h5-preview) .timelineFooter {
+  align-items: stretch;
+  flex-direction: column;
+}
+
+:global(.h5-preview) .timelineContext {
+  justify-content: start;
+}
+
+:global(.h5-preview) .timelineFooter strong {
+  text-align: left;
+}
+
+:global(.h5-preview) .integratedTimelineRail {
+  min-width: 560px;
+}
+
+:global(.h5-preview) .toolPair,
+:global(.h5-preview) .correctionNotePair,
+:global(.h5-preview) .boundaryGrid,
+:global(.h5-preview) .boundaryActions,
+:global(.h5-preview) .actionGrid {
+  grid-template-columns: 1fr;
+}
+
+:global(.h5-preview) .boundaryRow + .boundaryRow::before {
+  display: none;
+}
+
 :global(.h5-preview) .previewTitle {
   display: -webkit-box;
   overflow: hidden;
@@ -1362,18 +1711,18 @@
   border-radius: 14px;
 }
 
-:global(.h5-preview) .previewStageContent {
-  right: 12px;
-  bottom: 12px;
-  left: 12px;
-  gap: 6px;
-  padding: 12px;
-  border-radius: 12px;
+:global(.h5-preview) .videoVolumeBar {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 8px;
 }
 
-:global(.h5-preview) .previewStageHint,
-:global(.h5-preview) .previewStageContent p {
-  font-size: 0.76rem;
+:global(.h5-preview) .videoMuteButton {
+  justify-content: center;
+}
+
+:global(.h5-preview) .videoVolumeControl {
+  grid-template-columns: auto minmax(0, 1fr) 3rem;
 }
 
 :global(.h5-preview) .previewCueRow {

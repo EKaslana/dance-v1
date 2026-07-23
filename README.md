@@ -12,6 +12,10 @@ npm install
 npm run dev
 ```
 
+To connect the frontend to the real parser, create `.env.local` from
+`.env.example` and set `VITE_PARSE_API_BASE_URL` to the running backend URL.
+Without these variables, the frontend keeps using its built-in mock workflow.
+
 ## Build commands
 
 ```bash

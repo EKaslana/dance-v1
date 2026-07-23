@@ -45,6 +45,7 @@ type OrganizeActionBreakdownOptions = {
   baseBreakdown: MotionBreakdown | null
   motionEvidence?: MotionEvidence
   handPoseData?: HandPoseData | null
+  preferBaseBreakdown?: boolean
 }
 
 type HandGesture = 'open' | 'fist' | 'point' | 'victory' | 'pinch' | 'partial'
@@ -195,7 +196,22 @@ export function organizeActionBreakdown({
   baseBreakdown,
   motionEvidence,
   handPoseData,
+  preferBaseBreakdown = false,
 }: OrganizeActionBreakdownOptions): MotionBreakdown {
+  const hasCompleteBaseBreakdown = Boolean(
+    baseBreakdown?.summary.trim() &&
+    baseBreakdown.coachCue.trim() &&
+    baseBreakdown.steps.length > 0 &&
+    baseBreakdown.steps.every((step) => step.label.trim() && step.detail.trim()),
+  )
+
+  if (preferBaseBreakdown && baseBreakdown && hasCompleteBaseBreakdown) {
+    return {
+      ...baseBreakdown,
+      segmentId: segment.id,
+    }
+  }
+
   const trajectories = reliableTrajectories(motionEvidence, sourceSegmentIds)
   const handActions = buildHandActions(handPoseData, segment)
   const facing = dominantFacing(motionEvidence, segment)

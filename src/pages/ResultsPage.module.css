@@ -84,7 +84,6 @@
 .toolsCard,
 .assetsCard,
 .listCard,
-.pipelineCard,
 .emptyCard {
   display: grid;
   gap: 18px;
@@ -128,7 +127,6 @@
 .sectionMeta,
 .assetCard p,
 .breakdownBlock p,
-.pipelineItem p,
 .emptyCard p,
 .toolStatus p {
   margin: 0;
@@ -861,7 +859,6 @@
 
 .segmentBlock strong,
 .assetCard strong,
-.pipelineItem strong,
 .breakdownBlock strong {
   font-size: 0.96rem;
 }
@@ -1339,7 +1336,7 @@
 
 .breakdownGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(180px, 0.8fr) minmax(360px, 1.75fr) minmax(180px, 0.8fr);
   gap: 14px;
 }
 
@@ -1363,29 +1360,6 @@
   margin-bottom: 4px;
   color: var(--text-primary);
   font-size: 0.92rem;
-}
-
-.pipelineList {
-  display: grid;
-  gap: 12px;
-}
-
-.pipelineItem {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.pipelineStatus {
-  width: 12px;
-  height: 12px;
-  margin-top: 6px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #7bffca, #68b8ff);
-  box-shadow: 0 0 18px rgba(104, 184, 255, 0.45);
 }
 
 @media (max-width: 1040px) {
@@ -1436,8 +1410,7 @@
   .beatCard,
   .timelineCard,
   .assetsCard,
-  .listCard,
-  .pipelineCard {
+  .listCard {
     display: none;
   }
 
@@ -1614,8 +1587,7 @@
 :global(.h5-preview) .beatCard,
 :global(.h5-preview) .timelineCard,
 :global(.h5-preview) .assetsCard,
-:global(.h5-preview) .listCard,
-:global(.h5-preview) .pipelineCard {
+:global(.h5-preview) .listCard {
   display: none;
 }
 

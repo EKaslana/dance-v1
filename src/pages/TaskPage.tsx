@@ -17,7 +17,7 @@ const STATUS_COPY: Record<ParseTaskStatus, { label: string; stage: string; detai
   rhythm_analyzing: { label: '节拍分析中', stage: '节拍与乐句分析', detail: '正在识别拍点、强拍和乐句边界。' },
   pose_analyzing: { label: '姿态分析中', stage: '姿态与方向分析', detail: '正在识别手部路径、方向变化和能量峰值。' },
   segmenting: { label: '片段生成中', stage: '学习片段切分', detail: '正在把拍点与动作变化合并为学习片段。' },
-  breakdown_generating: { label: '拆解生成中', stage: '动作拆解与视角准备', detail: '正在生成动作提示、风险提醒与跟练视角。' },
+  breakdown_generating: { label: '拆解生成中', stage: '动作拆解与视角准备', detail: '正在整理动作说明、练习步骤与跟练视角。' },
   completed: { label: '已完成', stage: '结果已就绪', detail: '解析结果已与任务 ID 绑定，可以进入结果页。' },
   failed: { label: '解析失败', stage: '等待恢复', detail: '当前任务已停止，可以创建一个新的任务再次尝试。' },
 }
@@ -28,7 +28,7 @@ const CONTRACT_SEQUENCE = [
   { id: 'rhythm_analyzing', label: '节拍分析', detail: '识别拍点、强拍和乐句边界。' },
   { id: 'pose_analyzing', label: '姿态分析', detail: '识别动作路径、方向变化和能量峰值。' },
   { id: 'segmenting', label: '学习片段切分', detail: '按照节拍与动作变化生成学习片段。' },
-  { id: 'breakdown_generating', label: '动作拆解生成', detail: '生成动作提示、风险提醒与跟练视角。' },
+  { id: 'breakdown_generating', label: '动作拆解生成', detail: '整理动作说明、练习步骤与跟练视角。' },
   { id: 'completed', label: '结果就绪', detail: '结果可用后任务进入完成态。' },
 ]
 
@@ -273,65 +273,67 @@ export function TaskPage() {
           hasPractice={hasPractice}
         />
 
-        <section className={styles.summaryGrid}>
-          <article className={styles.summaryCard}>
-            <span className={styles.summaryLabel}>当前状态</span>
-            <strong>{STATUS_COPY[selectedTask.status].label}</strong>
-            <p>{statusDescription(selectedTask, isDevMode)}</p>
-          </article>
-          <article className={styles.summaryCard} role="status" aria-live="polite">
-            <div className={styles.progressHeader}>
-              <span className={styles.summaryLabel}>解析进度</span>
-              <span
-                className={styles.progressIndicator}
-                data-state={progressIndicatorState(selectedTask.status)}
-                role="img"
-                aria-label={
-                  selectedTask.status === 'completed'
-                    ? '解析已完成'
-                    : selectedTask.status === 'failed'
-                      ? '解析已停止'
-                      : '解析正在进行'
-                }
-              >
-                {selectedTask.status === 'completed' ? '✓' : selectedTask.status === 'failed' ? '!' : ''}
-              </span>
-            </div>
-            <div className={styles.progressValue}>
-              <strong>{selectedTask.progress}%</strong>
-              <span>{progressStateLabel(selectedTask.status)}</span>
-            </div>
-            <p>{progressDescription(selectedTask.status)}</p>
-          </article>
-          <article className={styles.summaryCard}>
-            <span className={styles.summaryLabel}>当前执行阶段</span>
-            <strong>{STATUS_COPY[selectedTask.status].stage}</strong>
-            <p>{selectedTask.resultAvailable ? '结果已安全绑定到当前任务。' : '结果未就绪前不会把任务冒充为解析结果。'}</p>
-          </article>
-        </section>
-
         <section className={styles.taskGrid}>
-          <section className={styles.listCard}>
-            <div className={styles.sectionHead}>
-              <span className={styles.panelKicker}>Current Task</span>
-              <h3 className={styles.sectionTitle}>当前解析任务</h3>
-            </div>
-            <div className={styles.taskList}>
-              <article className={`${styles.taskItem} ${styles.taskItemActive}`}>
-                <div className={styles.taskMain}>
-                  <span className={`${styles.statusPill} ${styles[`status${statusTone(selectedTask.status)}`]}`}>
-                    {STATUS_COPY[selectedTask.status].label}
-                  </span>
-                  <strong>{selectedTask.source.title}</strong>
-                  <p>{statusDescription(selectedTask, isDevMode)}</p>
-                </div>
-                <div className={styles.taskMeta}>
-                  <span>{selectedTask.progress}%</span>
-                  <span>{selectedTask.resultAvailable ? '结果可用' : '结果未就绪'}</span>
-                </div>
+          <div className={styles.taskOverview}>
+            <section className={styles.listCard}>
+              <div className={styles.sectionHead}>
+                <span className={styles.panelKicker}>Current Task</span>
+                <h3 className={styles.sectionTitle}>当前解析任务</h3>
+              </div>
+              <div className={styles.taskList}>
+                <article className={`${styles.taskItem} ${styles.taskItemActive}`}>
+                  <div className={styles.taskMain}>
+                    <span className={`${styles.statusPill} ${styles[`status${statusTone(selectedTask.status)}`]}`}>
+                      {STATUS_COPY[selectedTask.status].label}
+                    </span>
+                    <strong>{selectedTask.source.title}</strong>
+                    <p>{statusDescription(selectedTask, isDevMode)}</p>
+                  </div>
+                  <div className={styles.taskMeta}>
+                    <span>{selectedTask.progress}%</span>
+                    <span>{selectedTask.resultAvailable ? '结果可用' : '结果未就绪'}</span>
+                  </div>
+                </article>
+              </div>
+            </section>
+
+            <section className={styles.summaryGrid} aria-label="当前任务解析状态">
+              <article className={styles.summaryCard}>
+                <span className={styles.summaryLabel}>当前状态</span>
+                <strong>{STATUS_COPY[selectedTask.status].label}</strong>
+                <p>{statusDescription(selectedTask, isDevMode)}</p>
               </article>
-            </div>
-          </section>
+              <article className={styles.summaryCard} role="status" aria-live="polite">
+                <div className={styles.progressHeader}>
+                  <span className={styles.summaryLabel}>解析进度</span>
+                  <span
+                    className={styles.progressIndicator}
+                    data-state={progressIndicatorState(selectedTask.status)}
+                    role="img"
+                    aria-label={
+                      selectedTask.status === 'completed'
+                        ? '解析已完成'
+                        : selectedTask.status === 'failed'
+                          ? '解析已停止'
+                          : '解析正在进行'
+                    }
+                  >
+                    {selectedTask.status === 'completed' ? '✓' : selectedTask.status === 'failed' ? '!' : ''}
+                  </span>
+                </div>
+                <div className={styles.progressValue}>
+                  <strong>{selectedTask.progress}%</strong>
+                  <span>{progressStateLabel(selectedTask.status)}</span>
+                </div>
+                <p>{progressDescription(selectedTask.status)}</p>
+              </article>
+              <article className={styles.summaryCard}>
+                <span className={styles.summaryLabel}>当前执行阶段</span>
+                <strong>{STATUS_COPY[selectedTask.status].stage}</strong>
+                <p>{selectedTask.resultAvailable ? '结果已安全绑定到当前任务。' : '结果未就绪前不会把任务冒充为解析结果。'}</p>
+              </article>
+            </section>
+          </div>
 
           <section className={styles.detailCard}>
             <div className={styles.sectionHead}>

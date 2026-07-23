@@ -627,8 +627,7 @@
   line-height: 1.55;
 }
 
-.coachCue,
-.riskNote {
+.coachCue {
   margin: 10px 13px 0;
   padding: 10px;
   border-radius: 11px;
@@ -649,41 +648,6 @@
 .coachCue strong {
   font-size: 0.73rem;
   line-height: 1.5;
-}
-
-.riskNote {
-  display: grid;
-  grid-template-columns: 23px minmax(0, 1fr);
-  gap: 8px;
-  align-items: start;
-  margin-bottom: 13px;
-  border: 1px solid rgba(255, 185, 102, 0.16);
-  background: rgba(255, 185, 102, 0.055);
-}
-
-.riskNote > span {
-  display: grid;
-  width: 23px;
-  height: 23px;
-  place-items: center;
-  border-radius: 50%;
-  background: rgba(255, 185, 102, 0.13);
-  color: #ffd59f;
-  font-family: var(--font-display);
-  font-size: 0.7rem;
-}
-
-.riskNote p {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 0.69rem;
-  line-height: 1.5;
-}
-
-.riskNote strong {
-  display: block;
-  margin-bottom: 2px;
-  color: #ffd59f;
 }
 
 .controlBar {
@@ -1356,10 +1320,6 @@
     font-size: 0.76rem;
     font-weight: 700;
     cursor: pointer;
-  }
-
-  .detailToggle .riskNote {
-    margin: 10px 0 0;
   }
 
   .completionNotice {

@@ -11,6 +11,7 @@ import {
   SegmentQueue,
   VideoSlot,
 } from './practice-workspace-panels'
+import { DEMO_VIDEO_FILENAME } from './demoResult'
 import { formatTime } from './practice-format'
 import { usePracticeController } from './usePracticeController'
 import styles from './PracticeWorkspace.module.css'
@@ -31,7 +32,9 @@ export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: Practi
     if (typeof window === 'undefined') return true
     return window.localStorage.getItem('dance-h5-guide-dismissed') !== 'true'
   })
-  const sourceMediaUrl = isDemo ? null : parseService.getVideoUrl(result.taskId)
+  const sourceMediaUrl = isDemo
+    ? `${import.meta.env.BASE_URL}demo/${encodeURIComponent(DEMO_VIDEO_FILENAME)}`
+    : parseService.getVideoUrl(result.taskId)
   const handPoseData = useHandPoseData(isDemo ? null : result)
   const controller = usePracticeController(result, {
     hasMedia: Boolean(sourceMediaUrl),
@@ -121,7 +124,7 @@ export function PracticeWorkspace({ result, isDemo, onPracticeComplete }: Practi
     <div className={styles.workspace}>
       <header className={styles.workspaceHeader}>
         <div>
-          <span className={styles.sourceLabel}>{isDemo ? '契约兼容交互演示' : '当前解析结果'}</span>
+          <span className={styles.sourceLabel}>{isDemo ? '固定演示模板' : '当前解析结果'}</span>
           <h2>{result.source.title}</h2>
           <p className={styles.sessionStatus} aria-live="polite">
             {isPlaying ? `${playbackRate}× 双屏同步播放` : '双屏已暂停'} · {playMode === 'segment' ? '单段循环' : '连续播放'}

@@ -108,6 +108,18 @@ function getSegmentDuration(segment: Segment | null) {
   return segment ? Math.max(segment.endSec - segment.startSec, 0) : 0
 }
 
+export function getNextQueuedSegmentId(
+  activeSegmentId: string,
+  queuedSegmentIds: string[],
+  orderedSegmentIds: string[],
+) {
+  const validQueue = orderedSegmentIds.filter((segmentId) => queuedSegmentIds.includes(segmentId))
+  if (validQueue.length === 0) return null
+
+  const activeQueueIndex = validQueue.indexOf(activeSegmentId)
+  return validQueue[(activeQueueIndex + 1) % validQueue.length] ?? validQueue[0]
+}
+
 export function usePracticeController(
   result: ParseResult,
   { hasMedia, handPoseData }: PracticeControllerOptions,
@@ -143,6 +155,7 @@ export function usePracticeController(
         baseBreakdown,
         motionEvidence: result.motionEvidence,
         handPoseData,
+        preferBaseBreakdown: true,
       })
     : null
   const segmentDurationSec = getSegmentDuration(activeSegment)
@@ -189,10 +202,13 @@ export function usePracticeController(
       return
     }
 
-    const activeQueueIndex = queuedSegmentIds.indexOf(activeSegment.id)
-    const nextSegmentId = queuedSegmentIds[activeQueueIndex + 1]
+    const nextSegmentId = getNextQueuedSegmentId(
+      activeSegment.id,
+      queuedSegmentIds,
+      orderedSegments.map((segment) => segment.id),
+    )
 
-    if (nextSegmentId && orderedSegments.some((segment) => segment.id === nextSegmentId)) {
+    if (nextSegmentId) {
       setActiveSegmentId(nextSegmentId)
       updateProgress(0)
       return

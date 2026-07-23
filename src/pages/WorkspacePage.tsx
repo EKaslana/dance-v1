@@ -17,12 +17,12 @@ export function WorkspacePage() {
   const { isDevMode } = useDevMode()
   const [searchParams] = useSearchParams()
   const taskId = searchParams.get('task')
-  const cachedResult = useMemo(() => getParseResult(taskId), [taskId])
+  const cachedResult = useMemo(() => (taskId ? getParseResult(taskId) : null), [taskId])
   const shouldRefreshFromApi = parseRepositoryKind === 'api' && Boolean(taskId)
   const [savedResult, setSavedResult] = useState<ParseResult | null>(shouldRefreshFromApi ? null : cachedResult)
   const [isResultLoading, setIsResultLoading] = useState(Boolean(taskId && (!cachedResult || shouldRefreshFromApi)))
   const result = savedResult ?? demoPracticeResult
-  const isDemo = !savedResult && !taskId
+  const isDemo = !taskId
   const hasMissingTask = Boolean(taskId && !savedResult && !isResultLoading)
   const [hasPractice, setHasPractice] = useState(
     () => getPracticeRecords().some((record) => record.taskId === result.taskId),
@@ -34,7 +34,7 @@ export function WorkspacePage() {
 
   useEffect(() => {
     let isActive = true
-    const localResult = getParseResult(taskId)
+    const localResult = taskId ? getParseResult(taskId) : null
 
     setSavedResult(shouldRefreshFromApi ? null : localResult)
 

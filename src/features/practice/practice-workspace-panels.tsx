@@ -67,7 +67,7 @@ export function SegmentQueue({
         <span className={styles.count}>{queuedIds.length}/{segments.length} 段</span>
       </header>
 
-      <p className={styles.panelLead}>点击片段立即切换；勾选项会按解析顺序进入连续播放。</p>
+      <p className={styles.panelLead}>点击片段立即切换；勾选项会按解析顺序循环播放。</p>
       <ol className={styles.segmentList}>
         {segments.map((segment, index) => {
           const isActive = segment.id === activeId
@@ -313,10 +313,6 @@ export function BreakdownPanel({ segment, breakdown, guideView }: BreakdownPanel
             <div><span>右手</span><strong>{guide.rightHand}</strong></div>
             <div><span>方向</span><strong>{guide.direction}</strong></div>
           </div>
-          <div className={styles.riskNote}>
-            <span aria-hidden="true">!</span>
-            <p><strong>常见错误</strong>{breakdown?.riskNote ?? '第一遍先跟路线，不要追求速度。'}</p>
-          </div>
         </details>
       </div>
 
@@ -343,10 +339,6 @@ export function BreakdownPanel({ segment, breakdown, guideView }: BreakdownPanel
         <div className={styles.coachCue}>
           <span>教练口令</span>
           <strong>{breakdown?.coachCue ?? segment.cue}</strong>
-        </div>
-        <div className={styles.riskNote}>
-          <span aria-hidden="true">!</span>
-          <p><strong>常见错误</strong>{breakdown?.riskNote ?? '第一遍先跟路线，不要追求速度。'}</p>
         </div>
       </div>
     </aside>

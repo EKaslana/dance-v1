@@ -433,7 +433,7 @@ function buildResultPipeline(seed: number, segmentCount: number): ParsePipelineS
       id: 'breakdown',
       label: 'Breakdown Agent',
       status: 'completed',
-      detail: '已为每个片段生成动作提示、风险提醒与练习 cue。',
+      detail: '已为每个片段生成动作说明、练习步骤与教练提示。',
     },
   ]
 }

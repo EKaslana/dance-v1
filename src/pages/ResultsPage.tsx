@@ -97,13 +97,32 @@ function combineBreakdowns(breakdowns: MotionBreakdown[], segment: EditableSegme
   }
 }
 
-function readableBreakdown(result: ParseResult, segment: EditableSegment, handPoseData?: HandPoseData | null) {
+function readableBreakdown(
+  result: ParseResult,
+  segment: EditableSegment,
+  handPoseData?: HandPoseData | null,
+  originalResult: ParseResult = result,
+) {
+  const originalSegment = segment.sourceSegmentIds.length === 1
+    ? originalResult.segments.find((candidate) => candidate.id === segment.sourceSegmentIds[0])
+    : null
+  const isUnchangedOriginal = Boolean(
+    originalSegment &&
+    segment.id === originalSegment.id &&
+    Math.abs(segment.startSec - originalSegment.startSec) < 0.001 &&
+    Math.abs(segment.endSec - originalSegment.endSec) < 0.001,
+  )
+  const baseBreakdown = isUnchangedOriginal
+    ? originalResult.breakdowns.find((breakdown) => breakdown.segmentId === originalSegment?.id) ?? null
+    : combineBreakdowns(result.breakdowns, segment)
+
   return organizeActionBreakdown({
     segment,
     sourceSegmentIds: segment.sourceSegmentIds,
-    baseBreakdown: combineBreakdowns(result.breakdowns, segment),
+    baseBreakdown,
     motionEvidence: result.motionEvidence,
     handPoseData,
+    preferBaseBreakdown: isUnchangedOriginal,
   })
 }
 
@@ -111,6 +130,7 @@ function createCorrectedResult(
   result: ParseResult,
   segments: EditableSegment[],
   handPoseData?: HandPoseData | null,
+  originalResult: ParseResult = result,
 ): ParseResult {
   const correctedSegments: Segment[] = segments.map((segment) => ({
     id: segment.id,
@@ -123,7 +143,7 @@ function createCorrectedResult(
     cue: segment.cue,
   }))
   const correctedBreakdowns: MotionBreakdown[] = segments.map((segment) => {
-    const breakdown = readableBreakdown(result, segment, handPoseData)
+    const breakdown = readableBreakdown(result, segment, handPoseData, originalResult)
 
     if (breakdown) {
       return { ...breakdown, segmentId: segment.id }
@@ -433,7 +453,7 @@ export function ResultsPage() {
   }
 
   function handleApplyCorrections() {
-    const correctedResult = createCorrectedResult(stableResult, segments, handPoseData)
+    const correctedResult = createCorrectedResult(stableResult, segments, handPoseData, baseResult ?? stableResult)
     const didSave = saveParseResult(correctedResult)
 
     if (!didSave) {
@@ -1150,7 +1170,7 @@ export function ResultsPage() {
 
           <div className={styles.segmentList}>
             {segments.map((segment) => {
-              const breakdown = readableBreakdown(stableResult, segment, handPoseData)
+              const breakdown = readableBreakdown(stableResult, segment, handPoseData, baseResult ?? stableResult)
 
               return (
                 <article
@@ -1206,8 +1226,6 @@ export function ResultsPage() {
                       <section className={styles.breakdownBlock}>
                         <strong>教练提示</strong>
                         <p>{breakdown.coachCue}</p>
-                        <strong>风险提醒</strong>
-                        <p>{breakdown.riskNote}</p>
                       </section>
                     </div>
                   ) : null}
@@ -1217,29 +1235,6 @@ export function ResultsPage() {
           </div>
         </section>
 
-        <section className={styles.pipelineCard}>
-          <div className={styles.sectionHead}>
-            <div>
-              <span className={styles.panelKicker}>{isDevMode ? 'Pipeline' : 'How It Was Parsed'}</span>
-              <h3 className={styles.sectionTitle}>{isDevMode ? '生成链路' : '解析过程'}</h3>
-            </div>
-            <span className={styles.sectionMeta}>
-              {isDevMode ? '这里预留给后续接真实模型或外部仓库' : '这里会告诉你系统是怎样一步步把视频拆成可学习结果的。'}
-            </span>
-          </div>
-
-          <div className={styles.pipelineList}>
-            {stableResult.pipeline.map((stage) => (
-              <article key={stage.id} className={styles.pipelineItem}>
-                <div className={styles.pipelineStatus} />
-                <div>
-                  <strong>{stage.label}</strong>
-                  <p>{stage.detail}</p>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
       </div>
     </PageFrame>
   )

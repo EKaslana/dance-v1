@@ -452,6 +452,45 @@ test('动作文字按时间、部位和方向组织真实轨迹证据', () => {
   assert.match(breakdown.steps[0].detail, /0\.8 秒附近幅度最大/)
 })
 
+test('原始片段优先展示后端返回的完整动作说明', () => {
+  const result = validResult()
+  const segment = result.segments[0]
+  const backendBreakdown = {
+    ...result.breakdowns[0],
+    summary: '右手先抬到肩膀旁边，再向外打开。',
+    coachCue: '先抬手，再打开。',
+    steps: [
+      { label: '抬右手', detail: '右手抬到肩膀旁边。' },
+      { label: '向外打开', detail: '右手从肩膀旁边向右打开。' },
+    ],
+  }
+
+  const breakdown = organizeActionBreakdown({
+    segment,
+    baseBreakdown: backendBreakdown,
+    motionEvidence: result.motionEvidence,
+    preferBaseBreakdown: true,
+  })
+
+  assert.equal(breakdown.summary, backendBreakdown.summary)
+  assert.equal(breakdown.coachCue, backendBreakdown.coachCue)
+  assert.deepEqual(breakdown.steps, backendBreakdown.steps)
+})
+
+test('后端动作说明缺失时仍使用本地动作规则兜底', () => {
+  const result = validResult()
+  const segment = result.segments[0]
+  const breakdown = organizeActionBreakdown({
+    segment,
+    baseBreakdown: { ...result.breakdowns[0], summary: '', steps: [] },
+    motionEvidence: result.motionEvidence,
+    preferBaseBreakdown: true,
+  })
+
+  assert.notEqual(breakdown.summary, '')
+  assert.ok(breakdown.steps.length > 0)
+})
+
 test('动作文字优先描述手部 21 点推导的手型和手腕路线', () => {
   const result = validResult()
   const segment = result.segments[0]

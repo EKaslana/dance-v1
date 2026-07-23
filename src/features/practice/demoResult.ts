@@ -1,15 +1,16 @@
 import type { ParseResult } from '../parse/types'
 
+export const DEMO_VIDEO_FILENAME = '抖音2026722-760441.mp4'
+
 export const demoPracticeResult: ParseResult = {
   taskId: 'task-practice-demo',
   status: 'completed',
   source: {
-    inputUrl: 'https://www.douyin.com/video/practice-demo',
-    title: '新手友好手势舞 · 镜像入门版',
+    title: '抖音2026722-760441',
     submittedAt: '2026-07-22T04:00:00.000Z',
   },
   summary: {
-    durationSec: 18.4,
+    durationSec: 25.63,
     bpm: 112,
     segmentCount: 4,
     beatCount: 4,
@@ -19,16 +20,16 @@ export const demoPracticeResult: ParseResult = {
   },
   beats: [
     { id: 'beat-1', timeSec: 0, emphasis: 'phrase', confidence: 0.97 },
-    { id: 'beat-2', timeSec: 4.6, emphasis: 'downbeat', confidence: 0.94 },
-    { id: 'beat-3', timeSec: 9.2, emphasis: 'downbeat', confidence: 0.92 },
-    { id: 'beat-4', timeSec: 13.8, emphasis: 'downbeat', confidence: 0.93 },
+    { id: 'beat-2', timeSec: 6.4, emphasis: 'downbeat', confidence: 0.94 },
+    { id: 'beat-3', timeSec: 12.8, emphasis: 'downbeat', confidence: 0.92 },
+    { id: 'beat-4', timeSec: 19.2, emphasis: 'downbeat', confidence: 0.93 },
   ],
   segments: [
     {
       id: 'seg-1',
       title: '第 1 段 起手定位',
       startSec: 0,
-      endSec: 4.6,
+      endSec: 6.4,
       confidence: 0.96,
       energy: 'setup',
       focus: ['右手起位', '肩线稳定'],
@@ -37,8 +38,8 @@ export const demoPracticeResult: ParseResult = {
     {
       id: 'seg-2',
       title: '第 2 段 左右交换',
-      startSec: 4.6,
-      endSec: 9.2,
+      startSec: 6.4,
+      endSec: 12.8,
       confidence: 0.93,
       energy: 'groove',
       focus: ['左右手交换', '手肘高度'],
@@ -47,8 +48,8 @@ export const demoPracticeResult: ParseResult = {
     {
       id: 'seg-3',
       title: '第 3 段 胸前绕环',
-      startSec: 9.2,
-      endSec: 13.8,
+      startSec: 12.8,
+      endSec: 19.2,
       confidence: 0.88,
       energy: 'accent',
       focus: ['手腕绕环', '重拍停顿'],
@@ -57,8 +58,8 @@ export const demoPracticeResult: ParseResult = {
     {
       id: 'seg-4',
       title: '第 4 段 收势定格',
-      startSec: 13.8,
-      endSec: 18.4,
+      startSec: 19.2,
+      endSec: 25.63,
       confidence: 0.86,
       energy: 'finish',
       focus: ['手臂回收', '表情定格'],
